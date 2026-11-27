@@ -172,8 +172,8 @@ describe('FutureExpenses - Fonctions utilitaires', () => {
   });
 
   it('calcule correctement la clé de fin d\'horizon sur N mois', () => {
-    expect(addMonthsToKey('2026-11', 12)).toBe('2027-10');
-    expect(addMonthsToKey('2026-01', 12)).toBe('2026-12');
+    expect(addMonthsToKey('2026-11', 12)).toBe('2027-11');
+    expect(addMonthsToKey('2026-01', 12)).toBe('2027-01');
   });
 });
 

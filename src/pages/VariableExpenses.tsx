@@ -183,8 +183,7 @@ export default function VariableExpenses() {
           if (tpl) {
             await serverData.saveRecurrenceTemplate({
               ...tpl,
-              disabledFromMonth: selectedMonth,
-              isActive: false
+              disabledFromMonth: selectedMonth
             });
           }
         }
@@ -198,8 +197,7 @@ export default function VariableExpenses() {
           if (tpl) {
             await serverData.saveRecurrenceTemplate({
               ...tpl,
-              disabledFromMonth: selectedMonth,
-              isActive: false
+              disabledFromMonth: selectedMonth
             });
           }
         }

@@ -132,26 +132,41 @@ export function saveTransaction(db: DatabaseSync, data: Partial<TransactionData>
     const paymentMethod = data.paymentMethod !== undefined ? (data.paymentMethod || null) : (existing?.paymentMethod ?? null);
     const checkNumber = data.checkNumber !== undefined ? (data.checkNumber || null) : (existing?.checkNumber ?? null);
 
-    // Calcul ou conservation de la part de capital amorti
+    const hasExplicitAmortized =
+      data.amortizedCapital !== undefined &&
+      data.amortizedCapital !== null &&
+      !isNaN(Number(data.amortizedCapital));
+
+    // Calcul ou conservation de la part de capital amorti :
+    // aucune part amortie n'est figée à l'avance tant que la mensualité n'est pas réglée ('cleared').
     let amortizedCapital: number | null = null;
-    if (data.amortizedCapital !== undefined && data.amortizedCapital !== null && !isNaN(Number(data.amortizedCapital))) {
-      amortizedCapital = Math.round(Number(data.amortizedCapital) * 100) / 100;
-    } else if (existing?.amortizedCapital !== undefined && existing?.amortizedCapital !== null && data.amount === undefined) {
-      // Le montant n'a pas changé et une part amortie existait déjà
-      amortizedCapital = Number(existing.amortizedCapital);
-    } else if (type === 'loan_payment' && linkedId) {
-      // Calcul automatique selon les conditions contractuelles du prêt
-      const targetLoan = getLoanById(db, linkedId);
-      if (targetLoan) {
-        const baseCapital = (existing?.type === 'loan_payment' && existing?.status === 'cleared' && existing?.linkedId === linkedId && existing?.amortizedCapital)
-          ? Math.round((targetLoan.remainingCapital + Number(existing.amortizedCapital)) * 100) / 100
-          : targetLoan.remainingCapital;
-        amortizedCapital = calculateAmortizedCapitalServer(
-          amount,
-          baseCapital,
-          targetLoan.interestRate,
-          targetLoan.insurancePart
-        );
+    if (status === 'cleared') {
+      if (hasExplicitAmortized) {
+        amortizedCapital = Math.round(Number(data.amortizedCapital) * 100) / 100;
+      } else if (
+        existing?.type === 'loan_payment' &&
+        existing?.status === 'cleared' &&
+        existing?.linkedId === linkedId &&
+        existing?.amortizedCapital !== undefined &&
+        existing?.amortizedCapital !== null &&
+        data.amount === undefined
+      ) {
+        // Le montant n'a pas changé sur une mensualité déjà débitée : conserver la part amortie réelle
+        amortizedCapital = Number(existing.amortizedCapital);
+      } else if (type === 'loan_payment' && linkedId) {
+        // Calcul dynamique selon les conditions contractuelles et le capital restant dû réel actuel
+        const targetLoan = getLoanById(db, linkedId);
+        if (targetLoan) {
+          const baseCapital = (existing?.type === 'loan_payment' && existing?.status === 'cleared' && existing?.linkedId === linkedId && existing?.amortizedCapital)
+            ? Math.round((targetLoan.remainingCapital + Number(existing.amortizedCapital)) * 100) / 100
+            : targetLoan.remainingCapital;
+          amortizedCapital = calculateAmortizedCapitalServer(
+            amount,
+            baseCapital,
+            targetLoan.interestRate,
+            targetLoan.insurancePart
+          );
+        }
       }
     }
 
@@ -220,7 +235,7 @@ export function saveTransaction(db: DatabaseSync, data: Partial<TransactionData>
 
     // Synchronisation atomique du capital restant dû du prêt
     if (existing?.type === 'loan_payment' || savedTx.type === 'loan_payment') {
-      syncLoanCapitalForTransaction(db, existing, savedTx);
+      syncLoanCapitalForTransaction(db, existing, savedTx, { preserveExplicitAmortized: hasExplicitAmortized });
     }
 
     return getTransactionById(db, id)!;
@@ -270,7 +285,7 @@ export function restoreTransaction(
 
     // 2. Resynchroniser le capital du crédit si la mensualité était réglée
     if (restoredTx.type === 'loan_payment' && restoredTx.status === 'cleared') {
-      syncLoanCapitalForTransaction(db, null, restoredTx);
+      syncLoanCapitalForTransaction(db, null, restoredTx, { preserveExplicitAmortized: true });
     }
 
     // 3. Réactivation automatique du contrat récurrent et régénération STRICTEMENT sur les mois futurs (M+1 à M+12)

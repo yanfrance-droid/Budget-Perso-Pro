@@ -270,8 +270,7 @@ export default function FixedExpenses() {
           if (tpl) {
             await serverData.saveRecurrenceTemplate({
               ...tpl,
-              disabledFromMonth: selectedMonth,
-              isActive: false
+              disabledFromMonth: selectedMonth
             });
           }
         }
@@ -285,8 +284,7 @@ export default function FixedExpenses() {
           if (tpl) {
             await serverData.saveRecurrenceTemplate({
               ...tpl,
-              disabledFromMonth: selectedMonth,
-              isActive: false
+              disabledFromMonth: selectedMonth
             });
           }
         }

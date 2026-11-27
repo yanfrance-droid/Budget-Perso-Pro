@@ -222,7 +222,8 @@ export function calculateAmortizedCapitalServer(
 export function syncLoanCapitalForTransaction(
   db: DatabaseSync,
   oldTx: TransactionData | null,
-  newTx: TransactionData | null
+  newTx: TransactionData | null,
+  options?: { preserveExplicitAmortized?: boolean }
 ): void {
   const isOldClearedLoanPayment = Boolean(
     oldTx &&
@@ -294,27 +295,41 @@ export function syncLoanCapitalForTransaction(
         stmt.run(updatedRemainingCapital, oldLoan.id!);
       }
     }
+    // Au dépointage (cleared -> planned / pending / disabled), réinitialiser la part amortie figée sur l'opération
+    if (newTx && !isNewClearedLoanPayment) {
+      newTx.amortizedCapital = undefined;
+      if (newTx.id) {
+        db.prepare('UPDATE transactions SET amortizedCapital = NULL WHERE id = ?').run(newTx.id);
+      }
+    }
   }
 
   // Cas 4 : Déduction du capital sur le nouveau prêt si la nouvelle mensualité est réglée
   if (isNewClearedLoanPayment) {
     const newLoan = getLoanById(db, newTx!.linkedId!);
     if (newLoan) {
-      let amortized = newTx!.amortizedCapital;
-      if (amortized === undefined || amortized === null || isNaN(Number(amortized))) {
+      const hasExplicitAmortized =
+        Boolean(options?.preserveExplicitAmortized) &&
+        newTx!.amortizedCapital !== undefined &&
+        newTx!.amortizedCapital !== null &&
+        !isNaN(Number(newTx!.amortizedCapital));
+
+      let amortized: number;
+      if (hasExplicitAmortized) {
+        amortized = Math.round(Number(newTx!.amortizedCapital) * 100) / 100;
+      } else {
+        // Calcul dynamique au moment exact du passage au statut 'cleared' à partir du capital restant dû réel actuel
         amortized = calculateAmortizedCapitalServer(
           newTx!.amount,
           newLoan.remainingCapital,
           newLoan.interestRate,
           newLoan.insurancePart
         );
-        newTx!.amortizedCapital = amortized;
-        if (newTx!.id) {
-          const updateTxStmt = db.prepare('UPDATE transactions SET amortizedCapital = ? WHERE id = ?');
-          updateTxStmt.run(amortized, newTx!.id);
-        }
-      } else {
-        amortized = Math.round(Number(amortized) * 100) / 100;
+      }
+      newTx!.amortizedCapital = amortized;
+      if (newTx!.id) {
+        const updateTxStmt = db.prepare('UPDATE transactions SET amortizedCapital = ? WHERE id = ?');
+        updateTxStmt.run(amortized, newTx!.id);
       }
 
       if (amortized > 0) {

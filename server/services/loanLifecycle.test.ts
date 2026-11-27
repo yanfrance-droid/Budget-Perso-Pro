@@ -69,7 +69,7 @@ describe('Cycle de vie complet et Fiabilité du Module Crédits (SQLite)', () =>
 
       const txInDb = db.prepare('SELECT status, amortizedCapital FROM transactions WHERE id = ?').get(payment.id!) as any;
       expect(txInDb.status).toBe('planned');
-      expect(Number(txInDb.amortizedCapital)).toBe(250);
+      expect(txInDb.amortizedCapital).toBeNull();
     });
 
     it('1.2 ANOM-02 : Création directe d\'une mensualité avec statut « Réglée » (cleared) : le capital restant dû passe immédiatement à 9 750 €', () => {
@@ -468,17 +468,17 @@ describe('Cycle de vie complet et Fiabilité du Module Crédits (SQLite)', () =>
       updateLoanPaymentStatus(db, p.id!, 'pending');
       expect(getLoanById(db, loan.id!)?.remainingCapital).toBe(10000);
 
-      // 3. cleared -> 9 750 €
+      // 3. cleared -> 9 700 € (calcul dynamique 300 € - 0 % intérêt - 0 € assurance)
       updateLoanPaymentStatus(db, p.id!, 'cleared');
-      expect(getLoanById(db, loan.id!)?.remainingCapital).toBe(9750);
+      expect(getLoanById(db, loan.id!)?.remainingCapital).toBe(9700);
 
       // 4. disabled -> 10 000 € (restitution)
       updateLoanPaymentStatus(db, p.id!, 'disabled');
       expect(getLoanById(db, loan.id!)?.remainingCapital).toBe(10000);
 
-      // 5. cleared à nouveau -> 9 750 €
+      // 5. cleared à nouveau -> 9 700 €
       updateLoanPaymentStatus(db, p.id!, 'cleared');
-      expect(getLoanById(db, loan.id!)?.remainingCapital).toBe(9750);
+      expect(getLoanById(db, loan.id!)?.remainingCapital).toBe(9700);
     });
   });
 

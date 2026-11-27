@@ -4,6 +4,8 @@ import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
 import { runDoctorAudit, type DoctorReport } from './dbDoctorService.ts';
+import { getLoanById } from './loanService.ts';
+import { updateTransactionStatus } from './transactionService.ts';
 
 export interface HealerActionPlan {
   ruleId: string;
@@ -501,11 +503,17 @@ function executePlanMutations(
         const now = Date.now();
         for (const id of targetIds) {
           const row = db.prepare(`
-            SELECT id, status FROM transactions 
+            SELECT id, status, type, linkedId, amortizedCapital FROM transactions 
             WHERE id = ? AND deleted_at IS NULL AND status = 'planned'
-          `).get(id) as { id: string; status: string } | undefined;
+          `).get(id) as { id: string; status: string; type: string; linkedId: string | null; amortizedCapital: number | null } | undefined;
           if (row) {
             if (resolution === 'clear') {
+              const loanBefore = (row.type === 'loan_payment' && row.linkedId)
+                ? getLoanById(db, row.linkedId)
+                : null;
+
+              const updatedTx = updateTransactionStatus(db, id, 'cleared');
+
               diffs.push({
                 table: 'transactions',
                 recordId: id,
@@ -514,7 +522,31 @@ function executePlanMutations(
                 newValue: 'cleared',
                 action: 'UPDATE'
               });
-              db.prepare('UPDATE transactions SET status = \'cleared\' WHERE id = ? AND deleted_at IS NULL AND status = \'planned\'').run(id);
+
+              if (row.type === 'loan_payment' && (updatedTx.amortizedCapital ?? null) !== (row.amortizedCapital ?? null)) {
+                diffs.push({
+                  table: 'transactions',
+                  recordId: id,
+                  field: 'amortizedCapital',
+                  oldValue: row.amortizedCapital ?? null,
+                  newValue: updatedTx.amortizedCapital ?? null,
+                  action: 'UPDATE'
+                });
+              }
+
+              if (loanBefore && row.linkedId) {
+                const loanAfter = getLoanById(db, row.linkedId);
+                if (loanAfter && loanAfter.remainingCapital !== loanBefore.remainingCapital) {
+                  diffs.push({
+                    table: 'loans',
+                    recordId: row.linkedId,
+                    field: 'remainingCapital',
+                    oldValue: loanBefore.remainingCapital,
+                    newValue: loanAfter.remainingCapital,
+                    action: 'UPDATE'
+                  });
+                }
+              }
             } else {
               diffs.push({
                 table: 'transactions',

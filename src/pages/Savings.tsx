@@ -929,7 +929,6 @@ export default function Savings() {
           await serverData.saveRecurrenceTemplate({ 
             ...currentTpl,
             id: existing.templateId, 
-            isActive: false,
             disabledFromMonth: selectedMonth
           });
           await serverData.saveTransaction({
@@ -1060,7 +1059,6 @@ export default function Savings() {
       await serverData.saveRecurrenceTemplate({ 
         ...currentTpl,
         id: deletingSaving.templateId, 
-        isActive: false,
         disabledFromMonth: selectedMonth
       });
       // Détacher également l'occurrence de ce mois si elle était rattachée pour la convertir en ponctuel propre
@@ -1103,7 +1101,6 @@ export default function Savings() {
           await serverData.saveRecurrenceTemplate({ 
             ...currentTpl,
             id: formData.templateId, 
-            isActive: false,
             disabledFromMonth: selectedMonth
           });
           const currentTx = serverData.transactions.find(t => t.id === editingId);

@@ -84,10 +84,14 @@ export const formatDateDisplay = (dateStr: string): string => {
 export const addMonthsToKey = (startMonthKey: string, count: number): string => {
   const [yearStr, monthStr] = startMonthKey.split('-');
   let year = parseInt(yearStr, 10);
-  let month = parseInt(monthStr, 10) + count - 1;
+  let month = parseInt(monthStr, 10) + count;
   while (month > 12) {
     year += 1;
     month -= 12;
+  }
+  while (month <= 0) {
+    year -= 1;
+    month += 12;
   }
   return `${year}-${String(month).padStart(2, '0')}`;
 };

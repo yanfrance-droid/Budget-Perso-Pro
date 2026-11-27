@@ -40,6 +40,7 @@ export interface InsightsContext {
   currentDate: string; // YYYY-MM-DD
   manualBalance: number;
   soldePrevisionnel: number;
+  primaryAccountId?: string | null;
   seuilFondRoulement?: number;
   pendingTransactions: Transaction[];
   currentDailyTotal?: number;
@@ -80,19 +81,51 @@ export function formatCurrencyFr(val: number): string {
 export function auditCrashTest(
   manualBalance: number,
   pendingTransactions: Transaction[],
-  currentDate: string
+  currentDate: string,
+  primaryAccountId?: string | null
 ): FinancialInsight | null {
   const currentBal = roundCurrency(manualBalance);
+
+  const getCrashTestImpact = (t: Transaction): number => {
+    if (primaryAccountId && t.type === 'transfer') {
+      if (t.accountId === primaryAccountId && t.destinationAccountId === primaryAccountId) {
+        return 0;
+      }
+      if (t.destinationAccountId === primaryAccountId) {
+        return Math.abs(Number(t.amount) || 0);
+      }
+      if (t.accountId === primaryAccountId) {
+        return -Math.abs(Number(t.amount) || 0);
+      }
+      return 0;
+    }
+    return getTransactionImpact(t);
+  };
   
   // Filtrer les opérations non pointées :
   // - Opérations à venir (>= currentDate) qu'elles soient 'pending' ou 'planned'
   // - Opérations échues (< currentDate) de statut 'pending' : non encore actées dans le solde réel de départ,
   //   elles sont projetées dès aujourd'hui (currentDate) pour ne pas fausser le plancher prévisionnel.
   const upcomingTx = pendingTransactions
-    .filter(t => t.status !== 'disabled' && (
-      ((t.status === 'pending' || t.status === 'planned') && t.date >= currentDate) ||
-      (t.status === 'pending' && t.date < currentDate)
-    ))
+    .filter(t => {
+      if (t.status === 'disabled') return false;
+      const isRelevantStatusAndDate =
+        ((t.status === 'pending' || t.status === 'planned') && t.date >= currentDate) ||
+        (t.status === 'pending' && t.date < currentDate);
+      if (!isRelevantStatusAndDate) return false;
+
+      if (primaryAccountId) {
+        if (t.type === 'transfer') {
+          return (
+            (t.accountId === primaryAccountId || t.destinationAccountId === primaryAccountId) &&
+            t.accountId !== t.destinationAccountId
+          );
+        }
+        return t.accountId === primaryAccountId;
+      }
+
+      return true;
+    })
     .map(t => (t.status === 'pending' && t.date < currentDate ? { ...t, date: currentDate } : t))
     .sort((a, b) => a.date.localeCompare(b.date));
 
@@ -138,21 +171,21 @@ export function auditCrashTest(
     if (nextMajorIncome && date === nextMajorIncome.date) {
       const debitsBeforeIncome = txsOnDate.filter(t => t.id !== nextMajorIncome.id);
       for (const t of debitsBeforeIncome) {
-        runningBalance = roundCurrency(runningBalance + getTransactionImpact(t));
+        runningBalance = roundCurrency(runningBalance + getCrashTestImpact(t));
       }
       if (runningBalance < minBalance) {
         minBalance = runningBalance;
         minDate = date;
       }
       // Puis on applique le revenu
-      runningBalance = roundCurrency(runningBalance + getTransactionImpact(nextMajorIncome));
+      runningBalance = roundCurrency(runningBalance + getCrashTestImpact(nextMajorIncome));
       if (runningBalance < minBalance) {
         minBalance = runningBalance;
         minDate = date;
       }
     } else {
       for (const t of txsOnDate) {
-        runningBalance = roundCurrency(runningBalance + getTransactionImpact(t));
+        runningBalance = roundCurrency(runningBalance + getCrashTestImpact(t));
       }
       if (runningBalance < minBalance) {
         minBalance = runningBalance;
@@ -1002,7 +1035,8 @@ export function generateInsights(context: InsightsContext): FinancialInsight[] {
   const crashTest = auditCrashTest(
     context.manualBalance, 
     context.pendingTransactions, 
-    context.currentDate
+    context.currentDate,
+    context.primaryAccountId
   );
   if (crashTest) insights.push(crashTest);
 
