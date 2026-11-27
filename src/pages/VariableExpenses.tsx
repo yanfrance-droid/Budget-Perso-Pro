@@ -19,6 +19,7 @@ export default function VariableExpenses() {
   const serverData = useServerDataOptional();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [isRecurring, setIsRecurring] = useState(false);
   
   // Modal de choix explicite pour la désactivation d'une charge récurrente
   const [deactivateChoiceModal, setDeactivateChoiceModal] = useState<{
@@ -292,10 +293,13 @@ export default function VariableExpenses() {
     if (expense) {
       setEditingId(expense.id);
       setFormData(expense);
+      setIsRecurring(Boolean(expense.templateId || expense.recurrenceDay));
     } else {
       setEditingId(null);
+      const today = getCurrentDate();
+      const defaultDate = today.startsWith(selectedMonth) ? today : `${selectedMonth}-01`;
       setFormData({
-        date: getCurrentDate(),
+        date: defaultDate,
         recurrenceDay: new Date().getDate(),
         amount: 0,
         status: 'planned',
@@ -305,6 +309,7 @@ export default function VariableExpenses() {
         accountId: accounts?.[0]?.id || '',
         type: 'variable_expense'
       });
+      setIsRecurring(false);
     }
     setIsModalOpen(true);
   };
@@ -320,14 +325,16 @@ export default function VariableExpenses() {
     const [selYear, selMonth] = selectedMonth.split('-').map(Number);
     const daysInMonth = new Date(selYear, selMonth, 0).getDate();
     const safeDay = Math.min(Math.max(1, formData.recurrenceDay || 1), daysInMonth);
-    const realDate = `${selYear}-${String(selMonth).padStart(2, '0')}-${String(safeDay).padStart(2, '0')}`;
+    const realDate = isRecurring
+      ? `${selYear}-${String(selMonth).padStart(2, '0')}-${String(safeDay).padStart(2, '0')}`
+      : (formData.date || `${selYear}-${String(selMonth).padStart(2, '0')}-01`);
 
     if (editingId) {
       const existing = serverData?.transactions.find(t => t.id === editingId);
       const targetStatus = formData.status;
 
       // Cas 1 : Désactivation depuis le formulaire Modifier (avec ou sans templateId pour charge récurrente)
-      if (targetStatus === 'disabled' && existing?.status !== 'disabled' && (formData.templateId || formData.recurrenceDay)) {
+      if (targetStatus === 'disabled' && existing?.status !== 'disabled' && (formData.templateId || (isRecurring && formData.recurrenceDay))) {
         setDeactivateChoiceModal({
           isOpen: true,
           source: 'form',
@@ -342,87 +349,105 @@ export default function VariableExpenses() {
       }
 
       if (formData.templateId) {
-        // Cas 2 : Réactivation depuis le formulaire Modifier
-        if (existing?.status === 'disabled' && targetStatus && targetStatus !== 'disabled') {
-          const tpl = serverData?.recurrenceTemplates.find(t => t.id === formData.templateId);
-          if (tpl && (tpl.disabledFromMonth || !tpl.isActive)) {
-            const isDurable = window.confirm(
-              "Cette charge variable était désactivée pour les mois futurs.\n\n" +
-              "• Cliquez sur OK pour RÉACTIVER CETTE CHARGE POUR CE MOIS ET TOUS LES MOIS FUTURS.\n" +
-              "• Cliquez sur Annuler pour RÉACTIVER UNIQUEMENT POUR CE MOIS (les mois suivants resteront désactivés)."
-            );
-
-            if (serverData) {
-              if (isDurable) {
-                await serverData.saveRecurrenceTemplate({
-                  ...tpl,
-                  disabledFromMonth: undefined,
-                  isActive: true
-                });
-              }
-              await serverData.saveTransaction({
-                ...formData,
-                id: editingId,
-                date: realDate,
-                amount: finalAmount,
-                recurrenceDay: safeDay,
-                isCustomized: true
-              });
-            }
-          } else {
-            if (serverData) {
-              await serverData.saveTransaction({
-                ...formData,
-                id: editingId,
-                date: realDate,
-                amount: finalAmount,
-                recurrenceDay: safeDay,
-                isCustomized: true
-              });
-            }
-          }
-        } 
-        // Cas 3 : Modification classique de l'occurrence du mois sélectionné :
-        // Proposer le choix entre modifier ce mois uniquement ou tous les mois futurs
-        else {
-          const updateFutureMonths = window.confirm(
-            "Souhaitez-vous appliquer ces modifications (montant, libellé, etc.) également pour TOUS LES MOIS FUTURS ?\n\n" +
-            "• Cliquez sur OK pour mettre à jour ce mois et tous les mois suivants.\n" +
-            "• Cliquez sur Annuler pour modifier UNIQUEMENT ce mois-ci."
-          );
-
+        if (!isRecurring) {
+          // L'utilisateur a explicitement décoché la récurrence : détacher cette occurrence du template
           if (serverData) {
-            if (updateFutureMonths) {
-              const tpl = serverData.recurrenceTemplates.find(t => t.id === formData.templateId);
-              if (tpl) {
-                await serverData.saveRecurrenceTemplate({
-                  ...tpl,
-                  amount: finalAmount,
-                  label: formData.label || tpl.label,
-                  accountId: formData.accountId || tpl.accountId,
-                  categoryId: formData.categoryId || tpl.categoryId,
-                  notes: formData.notes !== undefined ? formData.notes : tpl.notes,
-                  recurrenceDay: safeDay,
-                  updateFutureOccurrencesFromDate: realDate
-                });
-              }
-            }
-
             await serverData.saveTransaction({
               ...formData,
               id: editingId,
               date: realDate,
               amount: finalAmount,
-              recurrenceDay: safeDay,
-              isCustomized: !updateFutureMonths
+              templateId: undefined,
+              recurrenceDay: undefined,
+              isCustomized: true,
+              type: 'variable_expense'
             });
+            await serverData.refreshAll();
+          }
+        } else {
+          // Cas 2 : Réactivation depuis le formulaire Modifier
+          if (existing?.status === 'disabled' && targetStatus && targetStatus !== 'disabled') {
+            const tpl = serverData?.recurrenceTemplates.find(t => t.id === formData.templateId);
+            if (tpl && (tpl.disabledFromMonth || !tpl.isActive)) {
+              const isDurable = window.confirm(
+                "Cette charge variable était désactivée pour les mois futurs.\n\n" +
+                "• Cliquez sur OK pour RÉACTIVER CETTE CHARGE POUR CE MOIS ET TOUS LES MOIS FUTURS.\n" +
+                "• Cliquez sur Annuler pour RÉACTIVER UNIQUEMENT POUR CE MOIS (les mois suivants resteront désactivés)."
+              );
 
-            if (updateFutureMonths) {
-              await serverData.refreshAll();
+              if (serverData) {
+                if (isDurable) {
+                  await serverData.saveRecurrenceTemplate({
+                    ...tpl,
+                    disabledFromMonth: undefined,
+                    isActive: true
+                  });
+                }
+                await serverData.saveTransaction({
+                  ...formData,
+                  id: editingId,
+                  date: realDate,
+                  amount: finalAmount,
+                  recurrenceDay: safeDay,
+                  isCustomized: true
+                });
+              }
+            } else {
+              if (serverData) {
+                await serverData.saveTransaction({
+                  ...formData,
+                  id: editingId,
+                  date: realDate,
+                  amount: finalAmount,
+                  recurrenceDay: safeDay,
+                  isCustomized: true
+                });
+              }
+            }
+          } 
+          // Cas 3 : Modification classique de l'occurrence du mois sélectionné :
+          // Proposer le choix entre modifier ce mois uniquement ou tous les mois futurs
+          else {
+            const updateFutureMonths = window.confirm(
+              "Souhaitez-vous appliquer ces modifications (montant, libellé, etc.) également pour TOUS LES MOIS FUTURS ?\n\n" +
+              "• Cliquez sur OK pour mettre à jour ce mois et tous les mois suivants.\n" +
+              "• Cliquez sur Annuler pour modifier UNIQUEMENT ce mois-ci."
+            );
+
+            if (serverData) {
+              if (updateFutureMonths) {
+                const tpl = serverData.recurrenceTemplates.find(t => t.id === formData.templateId);
+                if (tpl) {
+                  await serverData.saveRecurrenceTemplate({
+                    ...tpl,
+                    amount: finalAmount,
+                    label: formData.label || tpl.label,
+                    accountId: formData.accountId || tpl.accountId,
+                    categoryId: formData.categoryId || tpl.categoryId,
+                    notes: formData.notes !== undefined ? formData.notes : tpl.notes,
+                    recurrenceDay: safeDay,
+                    updateFutureOccurrencesFromDate: realDate
+                  });
+                }
+              }
+
+              await serverData.saveTransaction({
+                ...formData,
+                id: editingId,
+                date: realDate,
+                amount: finalAmount,
+                recurrenceDay: safeDay,
+                isCustomized: !updateFutureMonths
+              });
+
+              if (updateFutureMonths) {
+                await serverData.refreshAll();
+              }
             }
           }
         }
-      } else if (formData.recurrenceDay) {
+      } else if (isRecurring) {
+        // Conversion d'une dépense ponctuelle existante en modèle récurrent
         if (serverData) {
           const tpl = await serverData.saveRecurrenceTemplate({
             type: 'variable_expense',
@@ -430,8 +455,8 @@ export default function VariableExpenses() {
             recurrenceDay: safeDay,
             accountId: formData.accountId,
             categoryId: formData.categoryId,
-            label: formData.label,
-            notes: formData.notes,
+            label: formData.label || '',
+            notes: formData.notes || '',
             startDate: selectedMonth,
             isActive: true
           });
@@ -439,18 +464,24 @@ export default function VariableExpenses() {
             ...formData,
             id: editingId,
             templateId: tpl.id,
+            recurrenceDay: safeDay,
             amount: finalAmount,
             date: realDate,
             status: formData.status
           });
+          await serverData.generateMonthlyOccurrences(selectedMonth);
+          await serverData.refreshAll();
         }
       } else {
+        // Dépense ponctuelle normale
         if (serverData) {
           await serverData.saveTransaction({
             ...formData,
             id: editingId,
             date: realDate,
             amount: finalAmount,
+            templateId: undefined,
+            recurrenceDay: undefined,
             type: 'variable_expense'
           });
         }
@@ -458,35 +489,55 @@ export default function VariableExpenses() {
     } else {
       const targetStatus = formData.status || 'planned';
       if (serverData) {
-        const tpl = await serverData.saveRecurrenceTemplate({
-          type: 'variable_expense',
-          amount: finalAmount,
-          recurrenceDay: safeDay,
-          accountId: formData.accountId,
-          categoryId: formData.categoryId,
-          label: formData.label || '',
-          notes: formData.notes || '',
-          startDate: selectedMonth,
-          isActive: true
-        });
-        const occId = `${tpl.id}_${selectedMonth}`;
-        await serverData.saveTransaction({
-          id: occId,
-          type: 'variable_expense',
-          label: formData.label || '',
-          amount: finalAmount,
-          accountId: formData.accountId,
-          categoryId: formData.categoryId,
-          recurrenceDay: safeDay,
-          date: realDate,
-          expectedDate: realDate,
-          status: targetStatus,
-          templateId: tpl.id,
-          isCustomized: targetStatus !== 'planned',
-          notes: formData.notes || ''
-        });
-        await serverData.generateMonthlyOccurrences(selectedMonth);
-        await serverData.refreshAll();
+        if (isRecurring) {
+          const tpl = await serverData.saveRecurrenceTemplate({
+            type: 'variable_expense',
+            amount: finalAmount,
+            recurrenceDay: safeDay,
+            accountId: formData.accountId,
+            categoryId: formData.categoryId,
+            label: formData.label || '',
+            notes: formData.notes || '',
+            startDate: selectedMonth,
+            isActive: true
+          });
+          const occId = `${tpl.id}_${selectedMonth}`;
+          await serverData.saveTransaction({
+            id: occId,
+            type: 'variable_expense',
+            label: formData.label || '',
+            amount: finalAmount,
+            accountId: formData.accountId,
+            categoryId: formData.categoryId,
+            recurrenceDay: safeDay,
+            date: realDate,
+            expectedDate: realDate,
+            status: targetStatus,
+            templateId: tpl.id,
+            isCustomized: targetStatus !== 'planned',
+            notes: formData.notes || ''
+          });
+          await serverData.generateMonthlyOccurrences(selectedMonth);
+          await serverData.refreshAll();
+        } else {
+          // Dépense ponctuelle : enregistrée uniquement pour ce mois sans créer de template récurrent
+          await serverData.saveTransaction({
+            id: generateId(),
+            type: 'variable_expense',
+            label: formData.label || '',
+            amount: finalAmount,
+            accountId: formData.accountId,
+            categoryId: formData.categoryId,
+            recurrenceDay: undefined,
+            date: realDate,
+            expectedDate: realDate,
+            status: targetStatus,
+            templateId: undefined,
+            isCustomized: true,
+            notes: formData.notes || ''
+          });
+          await serverData.refreshAll();
+        }
       }
     }
     setIsModalOpen(false);
@@ -787,21 +838,51 @@ export default function VariableExpenses() {
 
       <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title={editingId ? 'Modifier la charge' : 'Ajouter une charge'}>
         <form onSubmit={handleSave}>
-          <div className="form-group">
-            <label className="form-label">Jour de prélèvement (1-31)</label>
-            <input 
-              type="number" 
-              min="1" 
-              max="31" 
-              className="form-control" 
-              required 
-              value={formData.recurrenceDay || ''} 
-              onChange={e => setFormData({...formData, recurrenceDay: parseInt(e.target.value, 10)})} 
-            />
-            <small style={{ color: 'var(--text-light)', display: 'block', marginTop: '0.25rem' }}>
-              Ce jour sera appliqué tous les mois. S'il n'existe pas (ex: 31 février), le dernier jour du mois sera utilisé.
+          <div className="form-group" style={{ marginBottom: '1.25rem', padding: '0.75rem', backgroundColor: 'var(--bg-secondary)', borderRadius: '0.5rem', border: '1px solid var(--border-color)' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer', fontWeight: 600, fontSize: '0.95rem' }}>
+              <input 
+                type="checkbox" 
+                checked={isRecurring} 
+                onChange={e => setIsRecurring(e.target.checked)} 
+                style={{ width: '1.15rem', height: '1.15rem', cursor: 'pointer' }} 
+              />
+              <span>Répéter tous les mois (Abonnement ou Enveloppe récurrente)</span>
+            </label>
+            <small style={{ color: 'var(--text-light)', display: 'block', marginTop: '0.35rem', marginLeft: '1.75rem', fontSize: '0.82rem' }}>
+              {isRecurring 
+                ? "Crée un modèle récurrent projeté sur chaque mois futur (ex: enveloppe carburant)." 
+                : "Dépense ponctuelle pour ce mois uniquement (ex: ticket d'essence, imprévu). Ne crée aucun modèle futur."}
             </small>
           </div>
+
+          {isRecurring ? (
+            <div className="form-group">
+              <label className="form-label">Jour de prélèvement (1-31)</label>
+              <input 
+                type="number" 
+                min="1" 
+                max="31" 
+                className="form-control" 
+                required 
+                value={formData.recurrenceDay || ''} 
+                onChange={e => setFormData({...formData, recurrenceDay: parseInt(e.target.value, 10)})} 
+              />
+              <small style={{ color: 'var(--text-light)', display: 'block', marginTop: '0.25rem' }}>
+                Ce jour sera appliqué tous les mois. S'il n'existe pas (ex: 31 février), le dernier jour du mois sera utilisé.
+              </small>
+            </div>
+          ) : (
+            <div className="form-group">
+              <label className="form-label">Date de la dépense</label>
+              <input 
+                type="date" 
+                className="form-control" 
+                required 
+                value={formData.date || ''} 
+                onChange={e => setFormData({...formData, date: e.target.value})} 
+              />
+            </div>
+          )}
           <div className="form-group">
             <label className="form-label">Libellé</label>
             <input type="text" className="form-control" required placeholder="Ex: Facture eau, réparation voiture..." value={formData.label || ''} onChange={e => setFormData({...formData, label: e.target.value})} />

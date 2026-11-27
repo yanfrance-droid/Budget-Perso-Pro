@@ -222,6 +222,12 @@ export function runMigrations(db: DatabaseSync) {
     console.error("Migration initPreExistingFutureExpenses error:", e);
   }
 
+  try {
+    cleanupParasiteVariableTemplates(db);
+  } catch (e) {
+    console.error("Migration cleanupParasiteVariableTemplates error:", e);
+  }
+
   // Migration des index de performance pour filtres fréquents et intégrité
   try {
     db.exec(`
@@ -316,6 +322,95 @@ export function initPreExistingFutureExpenses(
   } catch (err) {
     db.exec(`ROLLBACK TO ${spName}; RELEASE ${spName};`);
     throw err;
+  }
+}
+
+/**
+ * Migration unique & idempotente :
+ * Nettoie les modèles de récurrence de charges variables créés involontairement pour des tickets / dépenses
+ * ponctuelles (ex: tickets de gazoil 99.49 € et 28.48 €), qui projetaient des charges parasites sur tous les mois futurs.
+ * 
+ * Actions :
+ * 1. Identifie les templates de type 'variable_expense' parasites (notamment les doublons créés pour des tickets ponctuels).
+ * 2. Pour ces templates :
+ *    - Détache les transactions réelles passées/en cours (< '2026-12-01') en passant templateId = NULL, recurrenceDay = NULL
+ *      afin de conserver intacts les pointages et l'historique réel.
+ *    - Supprime les occurrences prévisionnelles futures (date >= '2026-12-01').
+ *    - Supprime les templates parasites de recurrence_templates.
+ * 3. Enregistre la migration dans app_settings sous la clé 'migration_cleanup_parasite_variable_templates'.
+ */
+export function cleanupParasiteVariableTemplates(
+  db: DatabaseSync
+): { cleanedCount: number; executed: boolean } {
+  const MIGRATION_KEY = 'migration_cleanup_parasite_variable_templates';
+
+  // 1. Vérification de l'indicateur persistant dans app_settings
+  try {
+    const alreadyRun = db.prepare('SELECT value FROM app_settings WHERE key = ?').get(MIGRATION_KEY) as { value: string } | undefined;
+    if (alreadyRun) {
+      return { cleanedCount: 0, executed: false };
+    }
+  } catch {
+    return { cleanedCount: 0, executed: false };
+  }
+
+  const spName = `sp_clean_var_${crypto.randomUUID().replace(/-/g, '_')}`;
+  db.exec(`SAVEPOINT ${spName};`);
+  try {
+    // Ciblage des templates parasites connus par ID ou motifs spécifiques (tickets gazoil 99.49 ou 28.48)
+    const targetIds = ['70504fe2-65f3-4cd4-a1be-db64926b6d38', 'bc528502-925d-4b62-9a9b-bf4554bd068f'];
+
+    const parasiteTemplates = db.prepare(`
+      SELECT id, label, amount FROM recurrence_templates 
+      WHERE type = 'variable_expense' 
+      AND (
+        id IN (?, ?) 
+        OR (
+          LOWER(label) LIKE '%gazoil%' 
+          AND amount IN (99.49, 28.48)
+        )
+      )
+    `).all(targetIds[0], targetIds[1]) as { id: string; label: string; amount: number }[];
+
+    let cleanedCount = 0;
+    for (const tpl of parasiteTemplates) {
+      // 1. Pour les transactions passées/en cours (< '2026-12-01') : détacher du template
+      db.prepare(`
+        UPDATE transactions 
+        SET templateId = NULL, recurrenceDay = NULL 
+        WHERE templateId = ? AND date < '2026-12-01'
+      `).run(tpl.id);
+
+      // 2. Pour les occurrences futures (>= '2026-12-01') : supprimer
+      db.prepare(`
+        DELETE FROM transactions 
+        WHERE templateId = ? AND date >= '2026-12-01'
+      `).run(tpl.id);
+
+      // 3. Supprimer le template parasite
+      db.prepare(`
+        DELETE FROM recurrence_templates 
+        WHERE id = ?
+      `).run(tpl.id);
+
+      cleanedCount++;
+    }
+
+    db.prepare(`
+      INSERT OR REPLACE INTO app_settings (key, value) 
+      VALUES (?, ?)
+    `).run(MIGRATION_KEY, JSON.stringify({ 
+      executedAt: new Date().toISOString(), 
+      cleanedCount, 
+      parasiteIds: parasiteTemplates.map(t => t.id) 
+    }));
+
+    db.exec(`RELEASE ${spName};`);
+    return { cleanedCount, executed: true };
+  } catch (err) {
+    db.exec(`ROLLBACK TO ${spName}; RELEASE ${spName};`);
+    console.error("Migration cleanupParasiteVariableTemplates error:", err);
+    return { cleanedCount: 0, executed: false };
   }
 }
 

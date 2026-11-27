@@ -6,6 +6,24 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ---
 
+## [1.8.2] - 2026-11-27
+
+### Fixed
+- **Formulaire des Charges Variables & Dépenses Ponctuelles (`src/pages/VariableExpenses.tsx`) :**
+  - **Distinguer explicitement dépenses ponctuelles et modèles récurrents :** Ajout d'une case à cocher explicite *« Répéter tous les mois (Abonnement ou Enveloppe récurrente) »* (décochée par défaut).
+  - **Fin de la création involontaire de templates futurs :** La saisie d'un ticket de caisse ou d'une dépense ponctuelle (ex: carburant, courses imprévues) enregistre désormais une simple transaction isolée dans le mois sélectionné avec `templateId: null` et `recurrenceDay: null`. Aucun modèle `recurrence_templates` n'est créé et aucun mois futur n'est contaminé.
+  - **Saisie de date ponctuelle vs jour de prélèvement :** Sélection directe d'une date (`YYYY-MM-DD`) pour les dépenses ponctuelles, et saisie du jour (1-31) réservée uniquement aux charges récurrentes/enveloppes mensuelles.
+  - **Mise à jour et conversion intelligente :** Prise en charge du découplage lors de la modification d'une occurrence (décocher la récurrence détache l'occurrence sans affecter le reste).
+
+- **Migration de Base de Données Idempotente (`server/db.ts`, `server/cleanupParasiteVariableTemplates.test.ts`) :**
+  - **Fonction `cleanupParasiteVariableTemplates` :** Détecte et élimine automatiquement les modèles de récurrence variables créés indûment pour des tickets ponctuels (ex: tickets de gazoil 99,49 € et 28,48 €).
+  - **Préservation intégrale de l'historique et des pointages réels :** Les transactions passées (< `2026-12-01`) sont détachées proprement (`templateId = NULL`, `recurrenceDay = NULL`) et conservent leurs statuts pointés (`cleared`), préservant le calcul exact du consommé réel (195,53 €).
+  - **Suppression des projections parasites futures :** Les 24 occurrences prévisionnelles créées sur les mois futurs (>= `2026-12-01`) par ces modèles parasites sont supprimées de la table `transactions`.
+  - **Rétablissement du budget nominal :** L'analyse des charges variables retrouve son enveloppe unique de référence (ex: 240,00 €) sans gonflement parasite (fin des 367,97 €).
+  - **Traçabilité & Idempotence :** Enregistrement de l'état d'exécution dans `app_settings` (`migration_cleanup_parasite_variable_templates`). Exécution automatique et sécurisée au démarrage du serveur ou lors d'une restauration.
+
+---
+
 ## [1.8.1] - 2026-11-27
 
 ### Fixed

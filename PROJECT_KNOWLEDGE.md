@@ -1,8 +1,8 @@
 # Base de Connaissance Vivante — Personal Budget Pro (`PROJECT_KNOWLEDGE.md`)
 
 > **Document de référence absolu du projet**  
-> **Dernière mise à jour :** 2026-11-27 (Version 1.8.1 — Correction & Fiabilisation de l'Analyse des Charges Variables & Enveloppes)  
-> **Statut QA :** 70 suites de tests Vitest, 679 tests au vert (100 % passants).
+> **Dernière mise à jour :** 2026-11-27 (Version 1.8.2 — Assainissement Idempotent des Enveloppes Variables & Dépenses Ponctuelles)  
+> **Statut QA :** 71 suites de tests Vitest, 680 tests au vert (100 % passants).
 
 ---
 
@@ -234,6 +234,14 @@ Placé à la racine du dépôt, ce script Bash interactif s'exécute avec les pr
 ---
 
 ## 7. Historique Récent des Versions Majeures
+
+- **v1.8.2 :** Assainissement Idempotent des Enveloppes Variables, Découplage Dépenses Ponctuelles vs Récurrentes et Nettoyage SQLite (`src/pages/VariableExpenses.tsx`, `server/db.ts`, `server/cleanupParasiteVariableTemplates.test.ts`) :
+  - *Distinction Dépenses Ponctuelles vs Modèles Récurrents (`src/pages/VariableExpenses.tsx`) :* Ajout d'une case à cocher explicite *« Répéter tous les mois (Abonnement ou Enveloppe récurrente) »* (décochée par défaut). L'enregistrement d'un ticket de caisse ou d'une dépense ponctuelle (ex: carburant, dépense imprévue) crée désormais une transaction standard isolée (`templateId: null`, `recurrenceDay: null`) sans aucun modèle persistant et sans projeter de charges parasites sur les mois futurs.
+  - *Saisie de date ponctuelle vs jour de prélèvement :* Le formulaire propose la sélection directe d'une date (`YYYY-MM-DD`) pour les dépenses ponctuelles, le jour de prélèvement (1-31) étant réservé aux abonnements et enveloppes récurrentes.
+  - *Migration SQLite Automatique & Idempotente (`server/db.ts`) :* Implémentation de `cleanupParasiteVariableTemplates(db)`. Détecte et élimine automatiquement les modèles parasites créés pour des tickets ponctuels (ex: tickets gazoil 99,49 € et 28,48 €).
+  - *Préservation de l'Historique Réel & Purge des Projections Futures :* Détache proprement les transactions réelles passées (< `2026-12-01`) en conservant leurs statuts débités (`cleared`) pour le calcul exact du consommé (195,53 €), et supprime physiquement les 24 occurrences prévisionnelles créées sur les mois futurs (>= `2026-12-01`).
+  - *Rétablissement de l'Enveloppe Nominale Unique :* L'analyse des charges variables dans `ChargesAnalysis.tsx` affiche désormais rigoureusement l'enveloppe de référence (240,00 €) sans gonflement parasite (fin de l'inflation à 367,97 €).
+  - *Couverture QA & Tests :* 71 suites de tests Vitest, 680 tests au vert (100 % passants).
 
 - **v1.8.1 :** Correction et Fiabilisation de l'Analyse des Charges Variables & Enveloppes (`src/engine/chargesAnalysisEngine.ts`, `src/engine/chargesAnalysisEngine.test.ts`) :
   - *Éradication des doublons d'enveloppes lors des scissions de dépenses :* Rapprochement intelligent des dépenses ponctuelles ou scindées (dépenses réelles pointées sans `templateId`) avec le modèle récurrent de la catégorie correspondante. Élimine le dédoublement de lignes au même libellé.
