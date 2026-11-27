@@ -20,7 +20,8 @@ describe('backupService - validateBackupData & triggerBackupDownload', () => {
     localStorage: {
       manualBalance: '1000',
       card1: '500',
-      card2: '200'
+      card2: '200',
+      card3: '100'
     }
   };
 

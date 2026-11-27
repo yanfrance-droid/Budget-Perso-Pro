@@ -15,6 +15,7 @@ export interface BackupLocalStorage {
   manualBalance?: string;
   card1?: string;
   card2?: string;
+  card3?: string;
 }
 
 export interface BackupDataV1 {
@@ -37,6 +38,7 @@ export interface BackupSummary {
   manualBalance: string;
   card1: string;
   card2: string;
+  card3?: string;
 }
 
 export interface ValidationResult {
@@ -179,7 +181,8 @@ export function validateBackupData(parsed: unknown): ValidationResult {
     plannedExpensesCount: Array.isArray(tables.plannedExpenses) ? tables.plannedExpenses.length : 0,
     manualBalance: String(local.manualBalance ?? '0'),
     card1: String(local.card1 ?? '0'),
-    card2: String(local.card2 ?? '0')
+    card2: String(local.card2 ?? '0'),
+    card3: String(local.card3 ?? '0')
   };
 
   const validatedData: BackupDataV1 = {
@@ -199,7 +202,8 @@ export function validateBackupData(parsed: unknown): ValidationResult {
     localStorage: {
       manualBalance: String(local.manualBalance ?? '0'),
       card1: String(local.card1 ?? '0'),
-      card2: String(local.card2 ?? '0')
+      card2: String(local.card2 ?? '0'),
+      card3: String(local.card3 ?? '0')
     }
   };
 

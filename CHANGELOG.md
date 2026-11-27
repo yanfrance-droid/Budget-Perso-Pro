@@ -6,6 +6,36 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ---
 
+## [1.8.1] - 2026-11-27
+
+### Fixed
+- **Correction et Fiabilisation de l'Analyse des Charges Variables & Enveloppes (`src/engine/chargesAnalysisEngine.ts`, `src/engine/chargesAnalysisEngine.test.ts`) :**
+  - **Éradication des doublons d'enveloppes lors des scissions de dépenses :** Rapprochement intelligent des dépenses ponctuelles ou scindées (dépenses réelles pointées sans `templateId`) avec le modèle récurrent de la catégorie correspondante. Élimine le dédoublement de lignes au même libellé.
+  - **Correction du gonflement de la prévision globale :** Le budget alloué d'une enveloppe scindée reste rigoureusement calé sur l'enveloppe nominale initiale (ex: 240,00 € pour le Gazoil), au lieu d'additionner indûment la dépense réelle sur le prévisionnel (fin du faux montant à 272,76 €).
+  - **Suppression des projections rétroactives "fantômes" :** Borne dynamiquement le calcul du budget prévisionnel aux mois effectifs d'activité du budget et à la date de début du modèle (`startDate`), éliminant 10 mois passés de barres fictives sans dépenses sur l'horizon 6M/12M.
+  - **Priorisation du nom réel de l'enveloppe :** Restitution du nom défini dans la charge (ex: *Gazoil prévision*) dans la colonne « Enveloppe / Poste » sans écrasement par la catégorie parent (*Transports & Carburant*).
+  - **Non-régression & Tests :** 70 suites de tests Vitest (679 tests au vert, 100 % passants).
+
+---
+
+## [1.8.0] - 2026-11-27
+
+### Added
+- **Intégration d'un 3e encours de carte bancaire à débit différé (« Encours Carte 3 (débit différé) ») :**
+  - **Dashboard (`src/pages/Dashboard.tsx`) :** Ajout de la ligne de saisie dédiée avec `AmountInput` reprenant fidèlement les paramètres de saisie unifiés (flou dynamique en mode Privacy, restriction stricte aux valeurs positives, tolérance point/virgule et formatage décimal à 2 chiffres).
+  - **Moteur de calcul bancaire :** Prise en compte immédiate dans le calcul du total des cartes (`cardTotal = roundCurrency(parsedCard1 + parsedCard2 + parsedCard3)`) et déduction directe dans l'atterrissage du `soldePrevisionnel` de fin de mois.
+  - **Moteur d'arbitrage d'épargne (`insightsEngine.ts`) :** Déduction rigoureuse de la Carte 3 sur l'excédent disponible pour les opportunités d'épargne (`auditIdleCash`) et de remboursement anticipé (`auditLoanPrepayment`), sans aucun impact parasite sur le Crash-Test anti-découvert journalier.
+  - **Sentinelle des dépenses courantes & Calibrage intelligent (Variante 1B) (`src/engine/insightsEngine.ts`, `src/pages/Dashboard.tsx`) :**
+    - Fin des fausses alertes de dépassement prématurées au démarrage (*Cold Start*).
+    - Détection automatique du recul historique réel (`dailyMonthsHistoryCount`).
+    - Lorsque l'utilisateur dispose de moins de 2 mois d'historique (ex: démarrage le mois précédent avec données partielles), substitution des avertissements de dépassement ou sur-cadence par un conseil informatif doux (`info` : *« Dépenses courantes : calibrage en cours »*).
+    - Préservation intégrale de la logique de cadence nominale dès que 2 mois passés complets sont constatés.
+  - **Contexte & Undo/Redo universel (`src/contexts/ServerDataContext.tsx`) :** Prise en charge native dans `DashboardSettings`, synchronisation bidirectionnelle client/serveur, et traçabilité complète dans l'historique d'actions (`Ctrl+Z` / `Ctrl+Y`) avec libellé dédié `Encours CB 3 : X,XX €`.
+  - **Sauvegardes JSON & Maintenance (`backupService.ts`, `migrationService.ts`, `maintenanceService.ts`) :** Sécurisation des exports/imports JSON incluant `card3`, intégration dans la clé `app_settings` SQLite et purge propre lors d'une remise à zéro d'usine.
+  - **Assurance Qualité & Non-Régression :** Ajout des tests unitaires dédiés sur le calcul prévisionnel et l'Undo/Redo, validation des 70 suites de tests Vitest (676 tests au vert, 100 % passants).
+
+---
+
 ## [1.7.2] - 2026-11-14
 
 ### Fixed

@@ -44,6 +44,7 @@ export interface InsightsContext {
   pendingTransactions: Transaction[];
   currentDailyTotal?: number;
   average3MonthsDaily?: number;
+  dailyMonthsHistoryCount?: number;
   daysElapsed?: number;
   daysInMonth?: number;
   liquidSavingsTotal: number;
@@ -230,7 +231,8 @@ export function auditDailyExpenseCadence(
   currentDailyTotal?: number,
   average3Months?: number,
   daysElapsed?: number,
-  daysInMonth?: number
+  daysInMonth?: number,
+  dailyMonthsHistoryCount?: number
 ): FinancialInsight | null {
   if (
     currentDailyTotal === undefined || 
@@ -254,6 +256,23 @@ export function auditDailyExpenseCadence(
   const remainingBudget = roundCurrency(Math.max(0, avg - currentTotal));
   const recommendedDailyRate = daysRemaining > 0 ? roundCurrency(remainingBudget / daysRemaining) : 0;
   const currentDailyRate = elapsed > 0 ? roundCurrency(currentTotal / elapsed) : 0;
+
+  // Cas 0 : Historique insuffisant (< 2 mois passés de recul) -> Mode observation pédagogique (Variante 1B)
+  if (dailyMonthsHistoryCount !== undefined && dailyMonthsHistoryCount < 2) {
+    if (dailyMonthsHistoryCount === 1) {
+      return {
+        id: 'daily_cadence_calibrating',
+        category: 'daily_cadence',
+        severity: 'info',
+        title: 'Dépenses courantes : calibrage en cours',
+        message: `Vous disposez actuellement d'un seul mois d'historique (${formatCurrencyFr(avg)}). Pour vous fournir des analyses fiables et sans fausse alerte, le suivi de cadence et les alertes d'atterrissage s'activeront dès que vous disposerez d'au moins 2 mois complets de données.`,
+        actionLabel: 'Analyser les dépenses courantes',
+        actionTarget: '/depenses-courantes',
+        metadata: { currentTotal, average3Months: avg, dailyMonthsHistoryCount }
+      };
+    }
+    return null;
+  }
 
   // Cas 1 : Budget moyen 3 mois déjà dépassé avant la fin du mois
   if (budgetConsumption > 1.05) {
@@ -997,7 +1016,8 @@ export function generateInsights(context: InsightsContext): FinancialInsight[] {
     context.currentDailyTotal,
     context.average3MonthsDaily,
     context.daysElapsed,
-    context.daysInMonth
+    context.daysInMonth,
+    context.dailyMonthsHistoryCount
   );
   if (dailyCadence) insights.push(dailyCadence);
 

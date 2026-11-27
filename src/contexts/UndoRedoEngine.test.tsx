@@ -42,7 +42,7 @@ describe('Moteur Undo/Redo Universel (Transactions + Comptes)', () => {
     vi.spyOn(apiClient.categories, 'getAll').mockResolvedValue([]);
     vi.spyOn(apiClient.transactions, 'get').mockImplementation(async () => JSON.parse(JSON.stringify(dbTransactions.filter(t => !t.deleted_at))));
     vi.spyOn(apiClient.transactions, 'getAll').mockImplementation(async () => JSON.parse(JSON.stringify(dbTransactions)));
-    let dbSettings: any = { manualBalance: '1000', card1: '0', card2: '0' };
+    let dbSettings: any = { manualBalance: '1000', card1: '0', card2: '0', card3: '0' };
     vi.spyOn(apiClient.loans, 'getAll').mockResolvedValue([]);
     vi.spyOn(apiClient.recurrence, 'getAll').mockResolvedValue([]);
     vi.spyOn(apiClient.incomePayers, 'getAll').mockResolvedValue([]);
@@ -510,6 +510,20 @@ describe('Moteur Undo/Redo Universel (Transactions + Comptes)', () => {
     });
 
     expect(result.current.dashboardSettings.card1).toBe('0');
+
+    // Modification de l'encours CB 3
+    await act(async () => {
+      await result.current.saveDashboardSettings({ card3: '75' });
+    });
+
+    expect(result.current.dashboardSettings.card3).toBe('75');
+    expect(result.current.undoStack[0].label).toContain('Encours CB 3 : 75 €');
+
+    await act(async () => {
+      await result.current.undo();
+    });
+
+    expect(result.current.dashboardSettings.card3).toBe('0');
   });
 
   it('10. Résilience face aux erreurs 400 (ressource introuvable) : dépile automatiquement l’action obsolète et exécute la suivante sans bloquer', async () => {

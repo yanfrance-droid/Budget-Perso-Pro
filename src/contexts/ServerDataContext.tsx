@@ -8,6 +8,7 @@ export interface DashboardSettings {
   manualBalance: string;
   card1: string;
   card2: string;
+  card3?: string;
   primaryAccountId?: string;
 }
 
@@ -87,7 +88,8 @@ export const ServerDataProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [dashboardSettings, setDashboardSettings] = useState<DashboardSettings>({
     manualBalance: '0',
     card1: '0',
-    card2: '0'
+    card2: '0',
+    card3: '0'
   });
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
@@ -167,7 +169,8 @@ export const ServerDataProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           const next = {
             manualBalance: settings.manualBalance || '0',
             card1: settings.card1 || '0',
-            card2: settings.card2 || '0'
+            card2: settings.card2 || '0',
+            card3: settings.card3 || '0'
           };
           return JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
         });
@@ -830,7 +833,8 @@ export const ServerDataProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const hasChanged = (
       (settings.manualBalance !== undefined && settings.manualBalance !== previous.manualBalance) ||
       (settings.card1 !== undefined && settings.card1 !== previous.card1) ||
-      (settings.card2 !== undefined && settings.card2 !== previous.card2)
+      (settings.card2 !== undefined && settings.card2 !== previous.card2) ||
+      (settings.card3 !== undefined && settings.card3 !== previous.card3)
     );
 
     await apiClient.settings.save(merged);
@@ -844,6 +848,8 @@ export const ServerDataProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         label = `Encours CB 1 : ${settings.card1} €`;
       } else if (settings.card2 !== undefined && settings.card2 !== previous.card2) {
         label = `Encours CB 2 : ${settings.card2} €`;
+      } else if (settings.card3 !== undefined && settings.card3 !== previous.card3) {
+        label = `Encours CB 3 : ${settings.card3} €`;
       }
 
       recordHistoryAction({

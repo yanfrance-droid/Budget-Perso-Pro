@@ -1,8 +1,8 @@
 # Base de Connaissance Vivante — Personal Budget Pro (`PROJECT_KNOWLEDGE.md`)
 
 > **Document de référence absolu du projet**  
-> **Dernière mise à jour :** 2026-11-14 (Version 1.7.2 — Intégration Système tzdata et Fuseau Horaire Europe/Paris sous Docker)  
-> **Statut QA :** 70 suites de tests Vitest, 675 tests au vert (100 % passants).
+> **Dernière mise à jour :** 2026-11-27 (Version 1.8.1 — Correction & Fiabilisation de l'Analyse des Charges Variables & Enveloppes)  
+> **Statut QA :** 70 suites de tests Vitest, 679 tests au vert (100 % passants).
 
 ---
 
@@ -93,7 +93,7 @@ La base SQLite contient 12 tables relationnelles initialisées et migrées dans 
 9. `loan_capital_history` : Relevés périodiques du capital restant dû pour le suivi patrimonial et l'export Excel.
 10. `recurrence_templates` : Modèles d'échéances récurrentes (charges fixes, abonnements, préavis, dates de fin d'engagement / fin de promo, dates de fin de contrat `contract_end_date`).
 11. `planned_expenses` : Dépenses prévisionnelles / Wishlist isolées du livre des comptes actifs.
-12. `app_settings` : Paramètres centralisés du tableau de bord (clé/valeur : solde bancaire manuel, encours cartes).
+12. `app_settings` : Paramètres centralisés du tableau de bord (clé/valeur : solde bancaire manuel, encours cartes 1, 2 et 3).
 
 ---
 
@@ -234,6 +234,22 @@ Placé à la racine du dépôt, ce script Bash interactif s'exécute avec les pr
 ---
 
 ## 7. Historique Récent des Versions Majeures
+
+- **v1.8.1 :** Correction et Fiabilisation de l'Analyse des Charges Variables & Enveloppes (`src/engine/chargesAnalysisEngine.ts`, `src/engine/chargesAnalysisEngine.test.ts`) :
+  - *Éradication des doublons d'enveloppes lors des scissions de dépenses :* Rapprochement intelligent des dépenses ponctuelles ou scindées (dépenses réelles pointées sans `templateId`) avec le modèle récurrent de la catégorie correspondante. Élimine le dédoublement de lignes au même libellé.
+  - *Correction du gonflement de la prévision globale :* Le budget alloué d'une enveloppe scindée reste rigoureusement calé sur l'enveloppe nominale initiale (ex: 240,00 € pour le Gazoil), au lieu d'additionner indûment la dépense réelle sur le prévisionnel (fin du faux montant à 272,76 €).
+  - *Suppression des projections rétroactives "fantômes" :* Borne dynamiquement le calcul du budget prévisionnel aux mois effectifs d'activité du budget et à la date de début du modèle (`startDate`), éliminant 10 mois passés de barres fictives sans dépenses sur l'horizon 6M/12M.
+  - *Priorisation du nom réel de l'enveloppe :* Restitution du nom défini dans la charge (ex: *Gazoil prévision*) dans la colonne « Enveloppe / Poste » sans écrasement par la catégorie parent (*Transports & Carburant*).
+  - *Non-régression & Tests :* Validation des 70 suites de tests Vitest (679 tests au vert, 100 % passants).
+
+- **v1.8.0 :** Intégration du 3e encours de carte bancaire à débit différé (« Encours Carte 3 (débit différé) ») sur la Situation bancaire (`src/pages/Dashboard.tsx`, `src/contexts/ServerDataContext.tsx`, `src/services/backupService.ts`, `server/services/migrationService.ts`) :
+  - *Saisie & Interface unifiée (`src/pages/Dashboard.tsx`) :* Ajout de la ligne d'encours Carte 3 avec le composant standardisé `AmountInput`, alignée sur les règles de gestion des cartes 1 et 2 (positif uniquement, gestion fluide du point et de la virgule, masquage Privacy Mode avec défloutage au survol/focus, sauvegarde avec debounce de 500 ms et `onBlur`).
+  - *Moteur de calcul bancaire & Synthèse prévisionnelle :* Intégration dans `cardTotal = roundCurrency(parsedCard1 + parsedCard2 + parsedCard3)` et déduction automatique dans le `soldePrevisionnel` de fin de mois.
+  - *Moteur Heuristique & Insights (`insightsEngine.ts`) :* Synchronisation de l'assiette de trésorerie disponible pour l'épargne (`auditIdleCash`) et le remboursement anticipé (`auditLoanPrepayment`) sans impact sur le Crash-Test anti-découvert.
+  - *Sentinelle Cadence des Dépenses Courantes & Calibrage Intelligent (Variante 1B) (`src/engine/insightsEngine.ts`, `src/pages/Dashboard.tsx`) :* Éradication des fausses alertes de dépassement de budget au démarrage (*Cold Start*). Transmission du recul historique réel (`dailyMonthsHistoryCount`) calculé sur les mois passés avec dépenses. Si le recul est inférieur à 2 mois (ex: nouvel utilisateur ayant débuté au mois $M-1$), la sentinelle substitue l'alerte prématurée par un conseil pédagogique bienveillant (`info` : *« Dépenses courantes : calibrage en cours »*) expliquant que le suivi de cadence et les alertes d'atterrissage s'activeront dès le 2e mois complet.
+  - *Moteur Undo/Redo (`src/contexts/ServerDataContext.tsx`) :* Capture et restauration de `card3` dans la pile d'historique avec notification nominative (`Encours CB 3 : X,XX €`).
+  - *Intégrité des Sauvegardes & Maintenance :* Persistance dans la table SQLite `app_settings`, prise en compte dans les exports/imports de sauvegarde JSON (`backupService.ts`, `migrationService.ts`), réensemencement démo (`scripts/seed-demo.ts`) et purge sécurisée lors du reset d'usine (`maintenanceService.ts`).
+  - *Non-régression & Tests :* Validation stricte des 70 suites de tests Vitest (676 tests au vert), nouveau test dédié sur le Dashboard et l'Undo/Redo.
 
 - **v1.7.2 :** Intégration Système `tzdata` et Fuseau Horaire `Europe/Paris` sous Docker (`Dockerfile`, `docker-compose.yml`, `.env.example`) :
   - *Intégration du paquet `tzdata` dans l'image Alpine Linux (`Dockerfile`) :* Ajout de `tzdata` dans la couche `runner` de `node:24-alpine`. Alpine Linux et sa `musl libc` ne disposant pas nativement des définitions de fuseaux horaires IANA, la présence de `tzdata` est indispensable pour résoudre `Europe/Paris` et éviter la retombée silencieuse en UTC.

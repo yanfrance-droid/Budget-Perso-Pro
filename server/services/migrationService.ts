@@ -36,6 +36,7 @@ export interface BackupDataPayload {
     manualBalance?: string;
     card1?: string;
     card2?: string;
+    card3?: string;
     [key: string]: any;
   };
 }
@@ -451,6 +452,7 @@ export function importBackupData(
     const manualBalance = local.manualBalance !== undefined ? String(local.manualBalance) : '0';
     const card1 = local.card1 !== undefined ? String(local.card1) : '0';
     const card2 = local.card2 !== undefined ? String(local.card2) : '0';
+    const card3 = local.card3 !== undefined ? String(local.card3) : '0';
 
     stmt.run('manualBalance', manualBalance);
     settings.manualBalance = manualBalance;
@@ -458,9 +460,11 @@ export function importBackupData(
     settings.card1 = card1;
     stmt.run('card2', card2);
     settings.card2 = card2;
+    stmt.run('card3', card3);
+    settings.card3 = card3;
 
     for (const [k, v] of Object.entries(local)) {
-      if (!['manualBalance', 'card1', 'card2'].includes(k) && v !== undefined) {
+      if (!['manualBalance', 'card1', 'card2', 'card3'].includes(k) && v !== undefined) {
         stmt.run(k, String(v));
         settings[k] = String(v);
       }
@@ -532,6 +536,7 @@ export function exportBackupData(db: DatabaseSync): BackupDataPayload {
       manualBalance: settingsMap.manualBalance || '0',
       card1: settingsMap.card1 || '0',
       card2: settingsMap.card2 || '0',
+      card3: settingsMap.card3 || '0',
       ...settingsMap
     }
   };

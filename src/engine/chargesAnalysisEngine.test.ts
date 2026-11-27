@@ -218,6 +218,51 @@ describe('chargesAnalysisEngine', () => {
       expect(envelope?.seasonalPeaks[0].month).toBe('2026-11');
       expect(envelope?.seasonalPeaks[0].amount).toBe(180);
     });
+
+    it('regroupe sans doublon les dépenses réelles et le reste prévisionnel d’une enveloppe scindée', () => {
+      const categories: Category[] = [
+        { id: 'cat-fuel', name: 'Transports & Carburant', type: 'variable_expense' } as any
+      ];
+
+      const templates: RecurrenceTemplate[] = [
+        { id: 'tpl-gazoil', label: 'Gazoil prévision', amount: 240, type: 'variable_expense', categoryId: 'cat-fuel', startDate: '2026-10' } as any
+      ];
+
+      const transactions: Transaction[] = [
+        // Octobre 2026 : 240 € pointés entièrement
+        { id: 'tx-oct', type: 'variable_expense', amount: 240, status: 'cleared', date: '2026-10-01', label: 'Gazoil prévision', templateId: 'tpl-gazoil', categoryId: 'cat-fuel' } as any,
+        // Novembre 2026 : 32.76 € pointé (sans templateId) + 207.24 € prévu (avec templateId)
+        { id: 'tx-nov-cleared', type: 'variable_expense', amount: 32.76, status: 'cleared', date: '2026-11-01', label: 'Gazoil', categoryId: 'cat-fuel' } as any,
+        { id: 'tx-nov-planned', type: 'variable_expense', amount: 207.24, status: 'planned', date: '2026-11-01', label: 'Gazoil prévision', templateId: 'tpl-gazoil', categoryId: 'cat-fuel' } as any
+      ];
+
+      const res = analyzeCharges({
+        transactions,
+        templates,
+        categories,
+        referenceMonth: '2026-11',
+        horizon: 12
+      });
+
+      // Une seule enveloppe doit être créée, et non deux doublons
+      expect(res.variableEnvelopes).toHaveLength(1);
+      const fuel = res.variableEnvelopes[0];
+      expect(fuel.name).toBe('Gazoil prévision');
+      expect(fuel.categoryName).toBe('Transports & Carburant');
+      expect(fuel.currentAllocated).toBe(240);
+      expect(fuel.currentConsumed).toBe(32.76);
+      expect(fuel.currentVariance).toBe(-207.24);
+
+      // Les totaux globaux du mois doivent correspondre exactement
+      expect(res.totalVariableAllocatedCurrent).toBe(240);
+      expect(res.totalVariableConsumedCurrent).toBe(32.76);
+      expect(res.totalVariableVarianceCurrent).toBe(-207.24);
+
+      // Les mois passés antérieurs à octobre 2026 ne doivent pas avoir de budget fantôme
+      const pastMonth = fuel.monthlyHistory.find(h => h.month === '2026-06');
+      expect(pastMonth?.allocated).toBe(0);
+      expect(pastMonth?.consumed).toBe(0);
+    });
   });
 
   describe('Cas limites et résilience', () => {

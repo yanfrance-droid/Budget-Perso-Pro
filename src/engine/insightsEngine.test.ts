@@ -213,6 +213,30 @@ describe('insightsEngine - Conseiller Financier & Anticipation', () => {
       expect(auditDailyExpenseCadence(500, 0, 10, 30)).toBeNull();
       expect(auditDailyExpenseCadence(500, 1000, 0, 30)).toBeNull();
     });
+
+    it('affiche un conseil pédagogique de calibrage en cours si l’utilisateur n’a qu’un seul mois d’historique (< 2 mois)', () => {
+      // Cas typique de l'utilisateur ayant démarré le mois précédent (ex: octobre à 150 €)
+      const currentDailyTotal = 180; // A déjà dépassé les 150 € en novembre
+      const average3Months = 150;
+      const daysElapsed = 12;
+      const daysInMonth = 30;
+      const dailyMonthsHistoryCount = 1;
+
+      const insight = auditDailyExpenseCadence(currentDailyTotal, average3Months, daysElapsed, daysInMonth, dailyMonthsHistoryCount);
+
+      expect(insight).not.toBeNull();
+      expect(insight?.id).toBe('daily_cadence_calibrating');
+      expect(insight?.severity).toBe('info');
+      expect(insight?.title).toBe('Dépenses courantes : calibrage en cours');
+      expect(insight?.message).toContain('un seul mois d\'historique');
+      expect(insight?.message).toContain('150,00 €');
+      expect(insight?.message).toContain('au moins 2 mois complets');
+    });
+
+    it('retourne null si aucun mois passé d’historique n’est disponible (0 mois)', () => {
+      const insight = auditDailyExpenseCadence(200, 500, 10, 30, 0);
+      expect(insight).toBeNull();
+    });
   });
 
   describe('4. auditEmergencyFund (Matelas sur le socle des charges incompressibles)', () => {

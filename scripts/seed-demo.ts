@@ -448,6 +448,7 @@ export function seedDemoDatabase(dbPath = DEMO_DB_PATH) {
   settingsStmt.run('manualBalance', '2450.00');
   settingsStmt.run('card1', '450.00');
   settingsStmt.run('card2', '0.00');
+  settingsStmt.run('card3', '0.00');
   settingsStmt.run('theme', 'light');
 
   db.close();

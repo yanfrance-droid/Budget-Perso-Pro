@@ -119,6 +119,7 @@ export interface DashboardStorageKeys {
   manualBalance: string;
   card1: string;
   card2: string;
+  card3: string;
 }
 
 export type PlannedUrgency = 'urgent' | 'medium' | 'low';
@@ -138,7 +139,8 @@ export function getDashboardStorageKeys(): DashboardStorageKeys {
   return {
     manualBalance: 'manualBalance',
     card1: 'card1',
-    card2: 'card2'
+    card2: 'card2',
+    card3: 'card3'
   };
 }
 

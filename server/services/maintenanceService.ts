@@ -713,7 +713,7 @@ export function resetDatabaseData(
     db.exec('DELETE FROM planned_expenses;');
     db.exec('DELETE FROM categories;');
     db.exec('DELETE FROM accounts;');
-    db.exec("DELETE FROM app_settings WHERE key IN ('manualBalance', 'card1', 'card2');");
+    db.exec("DELETE FROM app_settings WHERE key IN ('manualBalance', 'card1', 'card2', 'card3');");
 
     // Purge de l'historique des capitaux (par défaut OUI pour un RAZ 100% propre)
     let historyWasReset = false;

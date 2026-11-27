@@ -384,40 +384,100 @@ export function analyzeCharges({
   // -------------------------------------------------------------
   // 2. VOLET CHARGES VARIABLES (ENVELOPPES)
   // -------------------------------------------------------------
+  // Identifier le mois de début effectif des données dans l'application
+  const allDataMonths = transactions
+    .filter(t => t.date && t.status !== 'disabled')
+    .map(t => t.date.substring(0, 7));
+  const earliestDataMonth = allDataMonths.length > 0
+    ? [...allDataMonths].sort()[0]
+    : refMonth;
+
   const variableTx = inHorizonTx.filter(t => t.type === 'variable_expense' && t.status !== 'disabled');
+  const variableTemplates = templates.filter(t => t.type === 'variable_expense');
 
   // Regroupement par enveloppe
   const variableGroups = new Map<string, {
     id: string;
     name: string;
     categoryId?: string;
+    categoryName?: string;
     templateId?: string;
     templateAmount?: number;
+    templateStartDate?: string | null;
+    templateDisabledFrom?: string | null;
+    isTemplateActive?: boolean;
     txByMonth: Map<string, Transaction[]>;
   }>();
 
+  // 1. Initialiser les groupes depuis les templates récurrents de charges variables
+  variableTemplates.forEach(tpl => {
+    const cat = tpl.categoryId ? categoryMap.get(tpl.categoryId) : undefined;
+    const tplName = (tpl.label || '').trim() || cat?.name || 'Enveloppe variable';
+    const key = `tpl_${tpl.id}`;
+
+    variableGroups.set(key, {
+      id: key,
+      name: tplName,
+      categoryId: tpl.categoryId,
+      categoryName: cat?.name || 'Sans catégorie',
+      templateId: tpl.id,
+      templateAmount: Number(tpl.amount) || 0,
+      templateStartDate: tpl.startDate || null,
+      templateDisabledFrom: (tpl as any).disabledFromMonth || null,
+      isTemplateActive: tpl.isActive !== false && (tpl as any).is_active !== 0,
+      txByMonth: new Map<string, Transaction[]>()
+    });
+  });
+
+  // 2. Associer chaque transaction variable à son enveloppe correspondante
   variableTx.forEach(t => {
-    const rawName = (t.label || (t as any).description || '').trim();
-    const tpl = t.templateId ? templateMap.get(t.templateId) : undefined;
-    const cat = t.categoryId ? categoryMap.get(t.categoryId) : undefined;
+    let matchedGroupKey: string | null = null;
 
-    const resolvedName = cat?.name || rawName || tpl?.label || 'Enveloppe variable';
-    const key = t.templateId 
-      ? `tpl_${t.templateId}` 
-      : (t.categoryId ? `cat_${t.categoryId}` : resolvedName.toLowerCase());
-
-    if (!variableGroups.has(key)) {
-      variableGroups.set(key, {
-        id: key,
-        name: resolvedName,
-        categoryId: t.categoryId,
-        templateId: t.templateId,
-        templateAmount: tpl ? Number(tpl.amount) || 0 : undefined,
-        txByMonth: new Map<string, Transaction[]>()
-      });
+    // A. Match direct par templateId
+    if (t.templateId && variableGroups.has(`tpl_${t.templateId}`)) {
+      matchedGroupKey = `tpl_${t.templateId}`;
     }
 
-    const group = variableGroups.get(key)!;
+    // B. Match par Catégorie si un template unique de cette catégorie existe (ex: scission de Gazoil)
+    if (!matchedGroupKey && t.categoryId) {
+      const candidates = Array.from(variableGroups.values()).filter(g => g.categoryId === t.categoryId);
+      if (candidates.length === 1) {
+        matchedGroupKey = candidates[0].id;
+      } else if (candidates.length > 1) {
+        const tLabel = (t.label || (t as any).description || '').toLowerCase().trim();
+        const found = candidates.find(g => {
+          const gLabel = g.name.toLowerCase().trim();
+          return tLabel.includes(gLabel) || gLabel.includes(tLabel);
+        });
+        matchedGroupKey = found ? found.id : candidates[0].id;
+      }
+    }
+
+    // C. Si aucune enveloppe template ne correspond, créer un groupe autonome
+    if (!matchedGroupKey) {
+      const cat = t.categoryId ? categoryMap.get(t.categoryId) : undefined;
+      const rawName = (t.label || (t as any).description || '').trim();
+      const resolvedName = rawName || cat?.name || 'Charge variable ponctuelle';
+      const key = t.categoryId ? `cat_${t.categoryId}` : `raw_${resolvedName.toLowerCase()}`;
+
+      if (!variableGroups.has(key)) {
+        variableGroups.set(key, {
+          id: key,
+          name: resolvedName,
+          categoryId: t.categoryId,
+          categoryName: cat?.name || 'Sans catégorie',
+          templateId: undefined,
+          templateAmount: undefined,
+          templateStartDate: null,
+          templateDisabledFrom: null,
+          isTemplateActive: true,
+          txByMonth: new Map<string, Transaction[]>()
+        });
+      }
+      matchedGroupKey = key;
+    }
+
+    const group = variableGroups.get(matchedGroupKey)!;
     const m = t.date.substring(0, 7);
     const arr = group.txByMonth.get(m) || [];
     arr.push(t);
@@ -431,30 +491,52 @@ export function analyzeCharges({
   months.forEach(m => variableMonthlyPointsMap.set(m, { totalAllocated: 0, totalConsumed: 0 }));
 
   variableGroups.forEach(group => {
+    let hasAnyActivityInHorizon = false;
+
     const monthlyHistory = months.map(m => {
       const monthTx = group.txByMonth.get(m) || [];
+      const hasTx = monthTx.length > 0;
+      if (hasTx) hasAnyActivityInHorizon = true;
 
-      // Budget alloué :
-      // 1. Template amount si disponible
-      // 2. Ou somme des transactions de statut 'planned'
-      // 3. Ou somme globale du mois si tout a été consommé directement
+      // Un template est actif sur le mois m si :
+      // 1. m >= templateStartDate (ou >= earliestDataMonth si non défini)
+      // 2. m < templateDisabledFrom (si défini)
+      // 3. Ou des transactions actives existent sur ce mois
+      const isMonthAfterStart = group.templateStartDate 
+        ? m >= group.templateStartDate 
+        : m >= earliestDataMonth;
+      const isMonthBeforeDisabled = !group.templateDisabledFrom || m < group.templateDisabledFrom;
+      const isTplActiveInMonth = group.templateAmount !== undefined && isMonthAfterStart && isMonthBeforeDisabled;
+
+      if (isTplActiveInMonth) {
+        hasAnyActivityInHorizon = true;
+      }
+
+      // Budget alloué
       let allocated = 0;
-      if (group.templateAmount !== undefined && group.templateAmount > 0) {
-        allocated = group.templateAmount;
-      } else {
+      if (isTplActiveInMonth) {
+        const plannedSum = monthTx.filter(t => t.status === 'planned').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+        const clearedSum = monthTx.filter(t => t.status === 'cleared' || t.status === 'pending').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+
+        if (plannedSum > 0) {
+          // Si une transaction prévisionnelle résiduelle existe après scission,
+          // le budget alloué total est le max entre le templateAmount et le cumul (au cas où le budget ait été augmenté)
+          allocated = Math.max(group.templateAmount!, roundCurrency(plannedSum + clearedSum));
+        } else {
+          allocated = group.templateAmount!;
+        }
+      } else if (hasTx) {
         const plannedTx = monthTx.filter(t => t.status === 'planned');
         if (plannedTx.length > 0) {
           allocated = plannedTx.reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
         } else {
-          // Si aucune transaction planned explicite mais des transactions cleared existent,
-          // le budget nominal prévu est déduit de la première transaction ou moyenne
           allocated = monthTx.reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
         }
       }
       allocated = roundCurrency(allocated);
 
-      // Réel consommé (transactions pointées / débitées 'cleared')
-      const clearedTx = monthTx.filter(t => t.status === 'cleared');
+      // Réel consommé (pointé cleared + pending)
+      const clearedTx = monthTx.filter(t => t.status === 'cleared' || t.status === 'pending');
       const consumed = roundCurrency(clearedTx.reduce((sum, t) => sum + (Number(t.amount) || 0), 0));
 
       const variance = roundCurrency(consumed - allocated);
@@ -473,6 +555,11 @@ export function analyzeCharges({
         isOverBudget
       };
     });
+
+    // Si l'enveloppe n'a aucune activité ni budget dans l'horizon, ne pas l'afficher (ex: template inactif sans tx)
+    if (!hasAnyActivityInHorizon) {
+      return;
+    }
 
     const currentPoint = monthlyHistory.find(h => h.month === refMonth) || {
       month: refMonth,
@@ -553,7 +640,7 @@ export function analyzeCharges({
       id: group.id,
       name: group.name,
       categoryId: group.categoryId,
-      categoryName: cat?.name || 'Sans catégorie',
+      categoryName: group.categoryName || cat?.name || 'Sans catégorie',
       currentAllocated,
       currentConsumed,
       currentVariance,

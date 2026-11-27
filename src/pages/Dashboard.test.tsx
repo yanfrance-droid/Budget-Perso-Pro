@@ -152,6 +152,29 @@ describe('Dashboard component', () => {
     expect(container.textContent).toContain('Solde prévisionnel en banque390.59 €');
   });
 
+  it('affiche et intègre fidèlement l’Encours Carte 3 (débit différé) dans le calcul du solde prévisionnel', () => {
+    localStorage.setItem('manualBalance', '2000.00');
+    localStorage.setItem('manualBalance_test', '2000.00');
+    localStorage.setItem('card1', '300.00');
+    localStorage.setItem('card1_test', '300.00');
+    localStorage.setItem('card2', '200.00');
+    localStorage.setItem('card2_test', '200.00');
+    localStorage.setItem('card3', '100.00');
+    localStorage.setItem('card3_test', '100.00');
+
+    mockTransactions = [
+      { id: 'f1', date: `${currentMonth}-05`, type: 'fixed_expense', amount: 400.00, status: 'pending', categoryId: '1' }
+    ];
+
+    const { container } = render(<Dashboard />);
+
+    // Vérifier la présence du libellé pour la Carte 3
+    expect(container.textContent).toContain('Encours Carte 3 (débit différé)');
+
+    // Solde prévisionnel = 2000 - (300 + 200 + 100) - 400 = 1000.00 €
+    expect(container.textContent).toContain('Solde prévisionnel en banque1000.00 €');
+  });
+
   it('affiche le sélecteur de mois avec la valeur par défaut du mois courant', () => {
     mockTransactions = [];
     const { container } = render(<Dashboard />);

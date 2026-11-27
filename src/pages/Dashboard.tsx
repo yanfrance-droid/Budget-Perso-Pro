@@ -87,6 +87,9 @@ export default function Dashboard() {
   const [card2, setCard2] = useState<string>(() => 
     serverData?.dashboardSettings?.card2 || localStorage.getItem(storageKeys.card2) || "0"
   );
+  const [card3, setCard3] = useState<string>(() => 
+    serverData?.dashboardSettings?.card3 || localStorage.getItem(storageKeys.card3) || "0"
+  );
 
   const currentMonth = getCurrentMonth();
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
@@ -112,12 +115,15 @@ export default function Dashboard() {
       const newManualBalance = serverData.dashboardSettings.manualBalance || "0";
       const newCard1 = serverData.dashboardSettings.card1 || "0";
       const newCard2 = serverData.dashboardSettings.card2 || "0";
+      const newCard3 = serverData.dashboardSettings.card3 || "0";
       setManualBalance(newManualBalance);
       setCard1(newCard1);
       setCard2(newCard2);
+      setCard3(newCard3);
       localStorage.setItem(storageKeys.manualBalance, newManualBalance);
       localStorage.setItem(storageKeys.card1, newCard1);
       localStorage.setItem(storageKeys.card2, newCard2);
+      localStorage.setItem(storageKeys.card3, newCard3);
       isSettingsInitializedRef.current = true;
     }
   }, [serverData?.dashboardSettings, storageKeys]);
@@ -128,6 +134,7 @@ export default function Dashboard() {
       localStorage.setItem(storageKeys.manualBalance, manualBalance);
       localStorage.setItem(storageKeys.card1, card1);
       localStorage.setItem(storageKeys.card2, card2);
+      localStorage.setItem(storageKeys.card3, card3);
     }
 
     // Ne pas déclencher de sauvegarde vers le serveur si ce n'est pas une saisie utilisateur volontaire
@@ -137,17 +144,18 @@ export default function Dashboard() {
 
     const timer = setTimeout(() => {
       if (serverDataRef.current) {
-        serverDataRef.current.saveDashboardSettings({ manualBalance, card1, card2 }).catch(console.error);
+        serverDataRef.current.saveDashboardSettings({ manualBalance, card1, card2, card3 }).catch(console.error);
         isUserEditedRef.current = false;
       }
     }, 500);
 
     return () => clearTimeout(timer);
-  }, [manualBalance, card1, card2, storageKeys]);
+  }, [manualBalance, card1, card2, card3, storageKeys]);
   
   const parsedManualBalance = Number(manualBalance) || 0;
   const parsedCard1 = Number(card1) || 0;
   const parsedCard2 = Number(card2) || 0;
+  const parsedCard3 = Number(card3) || 0;
 
   // Historique des capitaux de prêts chargé depuis l'API SQLite
   const [dbLoanHistory, setDbLoanHistory] = useState<LoanCapitalRecordInput[]>([]);
@@ -476,7 +484,7 @@ export default function Dashboard() {
 
   const totalResteAPayerCurrentMonth = roundCurrency(currentResteAPayer.fixed + currentResteAPayer.variable + currentResteAPayer.loan + currentResteAPayer.daily + currentResteAPayer.health + currentResteAPayer.transfer + totalImpayesPassesCurrent);
 
-  const cardTotal = roundCurrency(parsedCard1 + parsedCard2);
+  const cardTotal = roundCurrency(parsedCard1 + parsedCard2 + parsedCard3);
 
   // Solde prévisionnel en banque = solde réel déclaré + virements internes entrants prévus − cartes différées − reste à payer actuel
   // Note : les remboursements de santé encaissés ('cleared') sont déjà présents sur le compte bancaire réel,
@@ -720,7 +728,7 @@ export default function Dashboard() {
     );
   }, [transactions, currentMonth]);
 
-  const average3MonthsDaily = useMemo(() => {
+  const { average3MonthsDaily, dailyMonthsHistoryCount } = useMemo(() => {
     const [yearStr, monthStr] = currentMonth.split('-');
     const y = parseInt(yearStr, 10);
     const m = parseInt(monthStr, 10);
@@ -736,8 +744,11 @@ export default function Dashboard() {
         .reduce((sum, t) => sum + (Number(t.amount) || 0), 0)
     );
     const validTotals = totals.filter(t => t > 0);
-    if (validTotals.length === 0) return 0;
-    return roundCurrency(validTotals.reduce((a, b) => a + b, 0) / validTotals.length);
+    if (validTotals.length === 0) return { average3MonthsDaily: 0, dailyMonthsHistoryCount: 0 };
+    return {
+      average3MonthsDaily: roundCurrency(validTotals.reduce((a, b) => a + b, 0) / validTotals.length),
+      dailyMonthsHistoryCount: validTotals.length
+    };
   }, [transactions, currentMonth]);
 
   const { daysElapsed, daysInMonth } = useMemo(() => {
@@ -877,6 +888,7 @@ export default function Dashboard() {
     pendingTransactions: transactions,
     currentDailyTotal,
     average3MonthsDaily,
+    dailyMonthsHistoryCount,
     daysElapsed,
     daysInMonth,
     liquidSavingsTotal,
@@ -895,6 +907,7 @@ export default function Dashboard() {
     transactions,
     currentDailyTotal,
     average3MonthsDaily,
+    dailyMonthsHistoryCount,
     daysElapsed,
     daysInMonth,
     liquidSavingsTotal,
@@ -1169,7 +1182,7 @@ export default function Dashboard() {
                   }} 
                   onBlur={() => {
                     if (isUserEditedRef.current && serverDataRef.current) {
-                      serverDataRef.current.saveDashboardSettings({ manualBalance, card1, card2 }).catch(console.error);
+                      serverDataRef.current.saveDashboardSettings({ manualBalance, card1, card2, card3 }).catch(console.error);
                       isUserEditedRef.current = false;
                     }
                   }}
@@ -1190,7 +1203,7 @@ export default function Dashboard() {
                   }} 
                   onBlur={() => {
                     if (isUserEditedRef.current && serverDataRef.current) {
-                      serverDataRef.current.saveDashboardSettings({ manualBalance, card1, card2 }).catch(console.error);
+                      serverDataRef.current.saveDashboardSettings({ manualBalance, card1, card2, card3 }).catch(console.error);
                       isUserEditedRef.current = false;
                     }
                   }}
@@ -1211,7 +1224,28 @@ export default function Dashboard() {
                   }} 
                   onBlur={() => {
                     if (isUserEditedRef.current && serverDataRef.current) {
-                      serverDataRef.current.saveDashboardSettings({ manualBalance, card1, card2 }).catch(console.error);
+                      serverDataRef.current.saveDashboardSettings({ manualBalance, card1, card2, card3 }).catch(console.error);
+                      isUserEditedRef.current = false;
+                    }
+                  }}
+                />
+                <span className="bank-input-currency">€</span>
+              </div>
+            </div>
+
+            <div className="bank-input-row">
+              <label className="bank-input-label">Encours Carte 3 (débit différé)</label>
+              <div className="bank-input-wrapper">
+                <AmountInput 
+                  className="bank-input-field" 
+                  value={card3} 
+                  onChange={e => {
+                    isUserEditedRef.current = true;
+                    setCard3(e.target.value);
+                  }} 
+                  onBlur={() => {
+                    if (isUserEditedRef.current && serverDataRef.current) {
+                      serverDataRef.current.saveDashboardSettings({ manualBalance, card1, card2, card3 }).catch(console.error);
                       isUserEditedRef.current = false;
                     }
                   }}

@@ -372,7 +372,8 @@ export const apiClient = {
       return {
         manualBalance: s.manualBalance || '0',
         card1: s.card1 || '0',
-        card2: s.card2 || '0'
+        card2: s.card2 || '0',
+        card3: s.card3 || '0'
       };
     },
     saveDashboard: (settings: Record<string, string>) => request<{ success: boolean }>('/api/settings', {
