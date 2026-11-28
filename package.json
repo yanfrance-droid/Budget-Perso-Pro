@@ -1,7 +1,7 @@
 {
   "name": "personal-budget-pro",
   "private": true,
-  "version": "1.10.1",
+  "version": "1.10.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -40,7 +40,7 @@
   "allowScripts": {
     "puppeteer@25.13.0": true
   },
-  "description": "This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.",
+  "description": "Personal Budget Pro — Application web auto-hébergée de gestion budgétaire, pilotage de trésorerie, suivi des crédits et épargne patrimoniale.",
   "main": "server/index.ts",
   "keywords": [],
   "author": "",

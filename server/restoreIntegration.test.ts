@@ -3,7 +3,12 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { restoreSqliteDbFile, restoreServerSnapshot } from './services/maintenanceService.ts';
+import {
+  restoreSqliteDbFile,
+  restoreServerSnapshot,
+  resolveAuthorizedSnapshotPath,
+  BackupSnapshotPathError
+} from './services/maintenanceService.ts';
 import { createServer } from './app.ts';
 import type { Server } from 'node:http';
 
@@ -414,5 +419,76 @@ describe('Restauration SQLite réelle sur disque avec WAL actif', () => {
     // La table existe et est vide, prête à accueillir de nouvelles entrées
     const countRow = db.prepare('SELECT COUNT(*) as c FROM planned_expenses').get() as { c: number };
     expect(countRow.c).toBe(0);
+  });
+
+  it('9. Confinement strict : rejette un répertoire frère préfixé (backups-evil/test.db), les traversées, et les fichiers non-.db réguliers', async () => {
+    // 1. Créer un répertoire frère préfixé par le nom du répertoire de sauvegardes ("backups-evil")
+    const evilSiblingDir = path.join(tempTestDir, 'backups-evil');
+    fs.mkdirSync(evilSiblingDir, { recursive: true });
+    const evilDbPath = path.join(evilSiblingDir, 'test.db');
+    const evilDb = new DatabaseSync(evilDbPath);
+    evilDb.exec(`
+      CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, password_hash TEXT, salt TEXT);
+      CREATE TABLE accounts (id TEXT PRIMARY KEY, name TEXT, type TEXT, initialBalance REAL, isClosed INT DEFAULT 0);
+      CREATE TABLE categories (id TEXT PRIMARY KEY, name TEXT, type TEXT);
+      CREATE TABLE transactions (id TEXT PRIMARY KEY, label TEXT, amount REAL, accountId TEXT);
+      CREATE TABLE loans (id TEXT PRIMARY KEY, name TEXT, lender TEXT, initialAmount REAL, remainingCapital REAL, monthlyPayment REAL, startDate TEXT, durationMonths INT, accountId TEXT);
+      CREATE TABLE recurrence_templates (id TEXT PRIMARY KEY, type TEXT, amount REAL, recurrenceDay INT, accountId TEXT);
+      CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT);
+      CREATE TABLE sessions (token TEXT PRIMARY KEY, user_id TEXT, expires_at TEXT, created_at TEXT);
+      INSERT INTO accounts (id, name, type, initialBalance) VALUES ('acc-evil', 'Compte Malveillant', 'checking', 99999);
+    `);
+    evilDb.close();
+
+    // 2. Rejet direct par resolveAuthorizedSnapshotPath & restoreServerSnapshot (traversée relative + chemin absolu vers répertoire frère préfixé)
+    expect(() => resolveAuthorizedSnapshotPath(testBackupsDir, '../backups-evil/test.db')).toThrow(BackupSnapshotPathError);
+    expect(() => resolveAuthorizedSnapshotPath(testBackupsDir, evilDbPath)).toThrow(BackupSnapshotPathError);
+    expect(() => restoreServerSnapshot(db, '../backups-evil/test.db', { targetDbPath: testDbPath })).toThrow(/non autorisé/i);
+    expect(() => restoreServerSnapshot(db, evilDbPath, { targetDbPath: testDbPath })).toThrow(/non autorisé/i);
+
+    // 3. Rejet d'un fichier non-.db et d'un répertoire nommé *.db à l'intérieur de backupsDir
+    const txtPath = path.join(testBackupsDir, 'notes.txt');
+    fs.writeFileSync(txtPath, 'not a sqlite db');
+    const dirWithDbExt = path.join(testBackupsDir, 'folder.db');
+    fs.mkdirSync(dirWithDbExt, { recursive: true });
+
+    expect(() => resolveAuthorizedSnapshotPath(testBackupsDir, 'notes.txt')).toThrow(/extension \.db/i);
+    expect(() => resolveAuthorizedSnapshotPath(testBackupsDir, 'folder.db')).toThrow(/fichier régulier/i);
+
+    // 4. Rejet via l'endpoint HTTP POST /api/maintenance/backups/restore-snapshot (HTTP 400 sans altérer la base)
+    db.exec(`
+      INSERT INTO users (id, username, password_hash, salt) VALUES ('u1', 'admin', 'hash', 'salt');
+      INSERT INTO sessions (token, user_id, expires_at, created_at) VALUES ('valid-token', 'u1', datetime('now', '+1 day'), datetime('now'));
+    `);
+    server = createServer(db);
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+    const port = (server.address() as any).port;
+    baseUrl = `http://localhost:${port}`;
+
+    for (const payload of ['../backups-evil/test.db', evilDbPath, 'notes.txt', 'folder.db']) {
+      const res = await fetch(`${baseUrl}/api/maintenance/backups/restore-snapshot`, {
+        method: 'POST',
+        headers: {
+          'Authorization': 'Bearer valid-token',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ fileName: payload })
+      });
+      expect(res.status).toBe(400);
+    }
+
+    // 5. Validation qu'un instantané légitime strictement à l'intérieur de backups/auto reste autorisé
+    const autoDir = path.join(testBackupsDir, 'auto');
+    fs.mkdirSync(autoDir, { recursive: true });
+    const validSnapPath = path.join(autoDir, 'budget_auto_valid.db');
+    fs.copyFileSync(evilDbPath, validSnapPath);
+
+    const resolvedValid = resolveAuthorizedSnapshotPath(testBackupsDir, 'auto/budget_auto_valid.db');
+    expect(resolvedValid).toBe(fs.realpathSync(validSnapPath));
+
+    // Vérifier que la base active V1 n'a jamais été altérée par les tentatives rejetées
+    const accs = db.prepare('SELECT * FROM accounts').all() as any[];
+    expect(accs).toHaveLength(1);
+    expect(accs[0].name).toBe('Compte V1');
   });
 });

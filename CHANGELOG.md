@@ -6,6 +6,22 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ---
 
+## [1.10.2] - 2026-11-28
+
+### Security & Fixed
+- **Durcissement du confinement des chemins de restauration SQLite (`server/services/maintenanceService.ts`, `server/app.ts`, `server/restoreIntegration.test.ts`) :**
+  - Remplacement de la vérification `startsWith(backupsDir)` dans `restoreServerSnapshot` par `resolveAuthorizedSnapshotPath` / `validateServerSnapshotPath` : contrôle strict sur le chemin canonique résolu (`path.resolve`, `fs.realpathSync`, séparateur `path.sep` et `path.relative` ne commençant pas par `..` et non absolu), rejet des traversées/chemins absolus/octets nuls/liens symboliques sortants, et vérification obligatoire d'un fichier `.db` régulier (`stat.isFile()`).
+  - Validation précoce dans `POST /api/maintenance/backups/restore-snapshot` (`server/app.ts`) avant tout drainage de requêtes ou déclenchement d'airbag, avec codes HTTP explicites (`400` / `404`).
+  - Ajout d'un test unitaire et d'intégration HTTP ciblé dans `server/restoreIntegration.test.ts` validant notamment le rejet d'un répertoire frère préfixé (`backups-evil/test.db`), des fichiers non-`.db` et des dossiers `.db` (74 suites Vitest, 705 tests au vert).
+
+### Changed
+- **Hygiène du dépôt & Documentation (`README.md`, `package.json`, `.dockerignore`, `PROJECT_KNOWLEDGE.md`) :**
+  - Alignement de `package.json` en `1.10.2` avec description propre à Personal Budget Pro (remplacement de la description générique Vite).
+  - Mise à jour des badges et titres `v1.10.2` dans `README.md` et correction de la stack CSS (CSS natif avec variables CSS & media queries en lieu et place de Tailwind CSS absent des dépendances).
+  - Ajout de `.git` dans `.dockerignore` pour alléger le contexte de build Docker.
+
+---
+
 ## [1.10.1] - 2026-11-28
 
 ### Changed

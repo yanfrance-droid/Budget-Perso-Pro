@@ -1153,6 +1153,115 @@ export function listServerSnapshots(db?: DatabaseSync): ServerSnapshotInfo[] {
   return snapshots;
 }
 
+export class BackupSnapshotPathError extends Error {
+  statusCode: number;
+
+  constructor(message: string, statusCode = 400) {
+    super(message);
+    this.name = 'BackupSnapshotPathError';
+    this.statusCode = statusCode;
+  }
+}
+
+/**
+ * Résout et vérifie strictement qu'un chemin de sauvegarde pointe vers un fichier .db régulier
+ * situé strictement à l'intérieur du répertoire de sauvegardes autorisé (après résolution canonique).
+ */
+export function resolveAuthorizedSnapshotPath(
+  backupsDir: string,
+  targetRelativeOrFileName: string
+): string {
+  if (typeof targetRelativeOrFileName !== 'string' || !targetRelativeOrFileName.trim()) {
+    throw new BackupSnapshotPathError('Nom du fichier de sauvegarde invalide.', 400);
+  }
+
+  const rawInput = targetRelativeOrFileName.trim();
+  if (rawInput.includes('\0')) {
+    throw new BackupSnapshotPathError('Chemin de sauvegarde invalide.', 400);
+  }
+
+  const normalizedInput = rawInput.replace(/\\/g, '/');
+  if (
+    path.posix.isAbsolute(normalizedInput) ||
+    path.win32.isAbsolute(rawInput) ||
+    normalizedInput.split('/').some(segment => segment === '..')
+  ) {
+    throw new BackupSnapshotPathError('Chemin de sauvegarde non autorisé (hors du répertoire de sauvegardes).', 400);
+  }
+
+  const resolvedBackupsDir = path.resolve(backupsDir);
+  const candidatePath = path.resolve(resolvedBackupsDir, normalizedInput);
+  const backupsDirPrefix = resolvedBackupsDir.endsWith(path.sep)
+    ? resolvedBackupsDir
+    : `${resolvedBackupsDir}${path.sep}`;
+  const relFromBackups = path.relative(resolvedBackupsDir, candidatePath);
+
+  if (
+    !relFromBackups ||
+    relFromBackups === '..' ||
+    relFromBackups.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relFromBackups) ||
+    !candidatePath.startsWith(backupsDirPrefix)
+  ) {
+    throw new BackupSnapshotPathError('Chemin de sauvegarde non autorisé (hors du répertoire de sauvegardes).', 400);
+  }
+
+  if (path.extname(candidatePath).toLowerCase() !== '.db') {
+    throw new BackupSnapshotPathError('Le fichier de sauvegarde doit avoir l\'extension .db.', 400);
+  }
+
+  if (!fs.existsSync(resolvedBackupsDir) || !fs.existsSync(candidatePath)) {
+    throw new BackupSnapshotPathError('Le fichier de sauvegarde spécifié est introuvable sur le serveur.', 404);
+  }
+
+  const canonicalBackupsDir = fs.realpathSync(resolvedBackupsDir);
+  const canonicalCandidatePath = fs.realpathSync(candidatePath);
+  const canonicalBackupsPrefix = canonicalBackupsDir.endsWith(path.sep)
+    ? canonicalBackupsDir
+    : `${canonicalBackupsDir}${path.sep}`;
+  const relCanonical = path.relative(canonicalBackupsDir, canonicalCandidatePath);
+
+  if (
+    !relCanonical ||
+    relCanonical === '..' ||
+    relCanonical.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relCanonical) ||
+    !canonicalCandidatePath.startsWith(canonicalBackupsPrefix)
+  ) {
+    throw new BackupSnapshotPathError('Chemin de sauvegarde non autorisé (hors du répertoire de sauvegardes).', 400);
+  }
+
+  if (path.extname(canonicalCandidatePath).toLowerCase() !== '.db') {
+    throw new BackupSnapshotPathError('Le fichier de sauvegarde doit avoir l\'extension .db.', 400);
+  }
+
+  const stat = fs.statSync(canonicalCandidatePath);
+  if (!stat.isFile()) {
+    throw new BackupSnapshotPathError('Le chemin de sauvegarde spécifié ne correspond pas à un fichier régulier.', 400);
+  }
+
+  return canonicalCandidatePath;
+}
+
+/**
+ * Valide et résout le chemin d'un instantané serveur par rapport à la base active.
+ * Retourne null uniquement lorsque la base cible est en mémoire (:memory:).
+ */
+export function validateServerSnapshotPath(
+  db: DatabaseSync,
+  targetRelativeOrFileName: string,
+  options?: { targetDbPath?: string }
+): string | null {
+  const dbPath = options?.targetDbPath || (typeof (db as any).location === 'function' ? (db as any).location() : (process.env.DB_PATH || './data/budget.db'));
+  if (dbPath === ':memory:') {
+    return null;
+  }
+
+  const dbDir = path.dirname(path.resolve(dbPath));
+  const backupsDir = path.join(dbDir, 'backups');
+  return resolveAuthorizedSnapshotPath(backupsDir, targetRelativeOrFileName);
+}
+
 /**
  * Restaure directement un instantané SQLite (.db) stocké sur le serveur
  * avec copie de sécurité préalable de la base courante.
@@ -1162,24 +1271,13 @@ export function restoreServerSnapshot(
   targetRelativeOrFileName: string,
   options?: { targetDbPath?: string; onBeforeClose?: () => Promise<void> | void }
 ): { success: boolean; safetyBackupPath: string; message: string } {
-  const dbPath = options?.targetDbPath || (typeof (db as any).location === 'function' ? (db as any).location() : (process.env.DB_PATH || './data/budget.db'));
-  if (dbPath === ':memory:') {
+  const candidatePath = validateServerSnapshotPath(db, targetRelativeOrFileName, options);
+  if (!candidatePath) {
     return {
       success: true,
       safetyBackupPath: ':memory:',
       message: 'Restauration effectuée avec succès (environnement mémoire).'
     };
-  }
-
-  const dbDir = path.dirname(path.resolve(dbPath));
-  const backupsDir = path.join(dbDir, 'backups');
-
-  // Sécurisation stricte contre les tentatives de path traversal
-  const sanitized = targetRelativeOrFileName.replace(/\\/g, '/').replace(/\.\./g, '');
-  const candidatePath = path.resolve(backupsDir, sanitized);
-
-  if (!candidatePath.startsWith(backupsDir) || !fs.existsSync(candidatePath)) {
-    throw new Error('Le fichier de sauvegarde spécifié est introuvable sur le serveur.');
   }
 
   // Appliquer la restauration directe et sécurisée

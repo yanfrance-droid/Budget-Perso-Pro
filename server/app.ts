@@ -51,6 +51,7 @@ import {
   runDailyAutoBackup,
   listServerSnapshots,
   restoreServerSnapshot,
+  validateServerSnapshotPath,
   purgeServerBackups
 } from './services/maintenanceService.ts';
 import { runDoctorAudit } from './services/dbDoctorService.ts';
@@ -996,14 +997,19 @@ export function createServer(db: DatabaseSync, staticDir?: string) {
           res.setHeader('Retry-After', '3');
           return sendJson(503, { error: 'Une opération de restauration ou d\'importation est déjà en cours. Veuillez patienter avant d\'en lancer une nouvelle.' });
         }
-        isRestoringDatabase = true;
 
+        let acquiredLock = false;
         try {
           const body = await readBody();
-          if (!body?.fileName) {
+          if (typeof body?.fileName !== 'string' || !body.fileName.trim()) {
             return sendJson(400, { error: 'Nom du fichier de sauvegarde requis.' });
           }
 
+          // Validation stricte du confinement canonique (.db régulier dans backupsDir) avant tout drainage ou airbag
+          validateServerSnapshotPath(db, body.fileName);
+
+          isRestoringDatabase = true;
+          acquiredLock = true;
           writeTechnicalLog('INFO', `Restauration directe de l'instantané serveur : ${body.fileName}`);
           
           await drainActiveDbRequests();
@@ -1013,10 +1019,13 @@ export function createServer(db: DatabaseSync, staticDir?: string) {
           writeTechnicalLog('INFO', `Instantané ${body.fileName} restauré avec succès.`);
           return sendJson(200, result);
         } catch (err: any) {
+          const statusCode = typeof err?.statusCode === 'number' ? err.statusCode : 500;
           writeTechnicalLog('ERROR', `Échec de restauration de l'instantané serveur : ${err.message}`);
-          return sendJson(500, { error: err.message });
+          return sendJson(statusCode, { error: err.message });
         } finally {
-          isRestoringDatabase = false;
+          if (acquiredLock) {
+            isRestoringDatabase = false;
+          }
         }
       }
 

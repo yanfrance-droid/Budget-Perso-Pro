@@ -1,8 +1,8 @@
 # Base de Connaissance Vivante — Personal Budget Pro (`PROJECT_KNOWLEDGE.md`)
 
 > **Document de référence absolu du projet**  
-> **Dernière mise à jour :** 2026-11-28 (Version 1.10.1 — Nouvelle icône officielle Desktop & Mobile PWA)  
-> **Statut QA :** 74 suites de tests Vitest, 704 tests au vert (100 % passants).
+> **Dernière mise à jour :** 2026-11-28 (Version 1.10.2 — Durcissement chemin restauration SQLite & hygiène dépôt)  
+> **Statut QA :** 74 suites de tests Vitest, 705 tests au vert (100 % passants).
 
 ---
 
@@ -23,7 +23,7 @@
 flowchart TD
     Client["Client Web (Navigateur PC, Mobile, PWA)"]
     subgraph Frontend ["Frontend (SPA React 19 + TypeScript + Vite 8)"]
-        UI["Composants UI & Pages (Tailwind + Lucide + Recharts)"]
+        UI["Composants UI & Pages (CSS natif + Lucide + Recharts)"]
         Contexts["Contextes React (AuthContext, ServerDataContext, UIPreferences)"]
         Engines["Moteurs Heuristiques (insightsEngine, chargesAnalysisEngine, calculations)"]
         ApiClient["Client API Universel (src/services/apiClient.ts)"]
@@ -54,7 +54,7 @@ flowchart TD
 ### 2.1. Frontend
 - **Framework :** React 19 (SPA) avec TypeScript strict.
 - **Build tool :** Vite 8 (`npm run build` génère dans `dist/`).
-- **Styles & Iconographie :** Tailwind CSS, variables CSS natives, Lucide React, Recharts pour la dataviz.
+- **Styles & Iconographie :** CSS natif (variables CSS & media queries), Lucide React, Recharts pour la dataviz.
 - **Règles d'appels API ([`src/services/apiClient.ts`](file:///c:/Users/Yann/.gemini/antigravity-ide/scratch/personal-budget-pro/src/services/apiClient.ts)) :**
   - **Chemins relatifs stricts :** Lorsque l'application est consultée sur la même origine (ex: port 3001), les requêtes utilisent des chemins relatifs `/api/...`.
   - **Détection dynamique d'hôte :** Utilise `window.location.origin` (s'adapte immédiatement à `localhost`, l'IP LAN `192.168.0.59:3001` ou un nom de domaine distant).
@@ -236,6 +236,10 @@ Placé à la racine du dépôt, ce script Bash interactif s'exécute avec les pr
 ---
 
 ## 7. Historique Récent des Versions Majeures
+
+- **v1.10.2 :** Durcissement du confinement des chemins de restauration SQLite et hygiène du dépôt (`server/services/maintenanceService.ts`, `server/app.ts`, `server/restoreIntegration.test.ts`, `package.json`, `README.md`, `.dockerignore`, `CHANGELOG.md`) :
+  - *Confinement canonique des instantanés (`resolveAuthorizedSnapshotPath` / `validateServerSnapshotPath`) :* Remplacement du contrôle `startsWith(backupsDir)` par une validation stricte du chemin canonique (`path.resolve`, `fs.realpathSync`, séparateur `path.sep` et `path.relative` ne commençant pas par `..` et non absolu) vérifiant qu'il s'agit d'un fichier `.db` régulier (`stat.isFile()`) strictement confiné dans `data/backups/`, avec validation préalable sur `POST /api/maintenance/backups/restore-snapshot` avant drainage ou airbag (`400`/`404`).
+  - *Test ciblé & hygiène dépôt :* Ajout du test rejetant un répertoire frère préfixé (`backups-evil/test.db`), alignement de `package.json` (`1.10.2` + description propre), `README.md` (`v1.10.2`, CSS natif sans Tailwind) et ajout de `.git` dans `.dockerignore` (74 suites Vitest, 705 tests au vert).
 
 - **v1.10.1 :** Intégration de la nouvelle icône officielle Desktop & Mobile PWA (`public/apple-touch-icon.png`, `public/icon-192.png`, `public/icon-512.png`, `public/favicon-16x16.png`, `public/favicon-32x32.png`, `public/favicon.ico`, `public/manifest.webmanifest`, `index.html`) :
   - Génération Lanczos haute qualité sur fond opaque `#02132a` (180×180, 192×192, 512×512 pour PWA/iOS et 16×16, 32×32, `.ico` multi-tailles 16/32/48 pour navigateurs Desktop), cache-busting `?v=2` et alignement de `theme-color` / `background_color` sur `#02132a`.
