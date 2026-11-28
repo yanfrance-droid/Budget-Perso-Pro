@@ -6,6 +6,23 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ---
 
+## [1.11.0] - 2026-11-28
+
+### Added & Changed
+- **Installation universelle PWA multi-plateforme (`src/hooks/usePwaInstall.ts`, `src/components/PwaInstallButton.tsx`, `src/App.tsx`, `src/pages/Settings.tsx`, `public/sw.js`, `src/main.tsx`) :**
+  - **Hook centralisé `usePwaInstall` :** Capture précoce de `beforeinstallprompt` (`e.preventDefault()`), suivi de `appinstalled`, détection `standalone` (`display-mode: standalone` & `navigator.standalone`), détection précise de la plateforme (`ios`, `android`, `desktop-chromium`, `desktop-safari`, `firefox`, `other`), contexte sécurisé (`isSecureContext`) et déclenchement natif (`triggerNativeInstall()`).
+  - **Composant & Modale façon App Store (`PwaInstallButton`) :**
+    - Auto-masquage strict lorsque l'application tourne déjà en mode `standalone`.
+    - Bouton discret « Installer l'application » intégré dans `.sidebar-bottom` (`src/App.tsx`, au-dessus de *Déconnexion*, sans toucher `.desktop-top-bar`, `.mobile-header` ni `.mobile-bottom-nav`) et carte relais « Installer sur cet appareil » dans `Paramètres > Apparence & Confidentialité` (`src/pages/Settings.tsx`).
+    - Déclenchement en 1 clic si `canPromptNatively`, sinon ouverture d'une modale dédiée (Bottom Sheet sur mobile, centrée sur desktop) avec icône officielle `/icon-192.png?v=2` et étapes visuelles adaptées à iPhone/iPad, Chrome/Edge (y compris HTTP LAN), Safari macOS, Android et Firefox.
+  - **Backend & Métadonnées (`server/app.ts`, `index.html`, `public/sw.js`) :**
+    - Ajout du type MIME `'.webmanifest': 'application/manifest+json'` dans `server/app.ts` (avec `Cache-Control: no-cache` pour `.webmanifest` et `sw.js`, sans altérer les en-têtes `no-cache, no-store, must-revalidate` sur `.html`).
+    - Service Worker minimal strictement passif (`public/sw.js`, zéro cache sur `/api/*` ni sur HTML/assets) enregistré au chargement en contexte sécurisé dans `src/main.tsx`.
+    - Passage de `<html lang="fr">` et `<title>Personal Budget Pro</title>` dans `index.html`.
+  - **Validation QA :** Tests unitaires dédiés dans `src/hooks/usePwaInstall.test.tsx` et `server/server.test.ts` (75 suites Vitest, 711 tests au vert).
+
+---
+
 ## [1.10.2] - 2026-11-28
 
 ### Security & Fixed

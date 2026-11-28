@@ -1129,6 +1129,7 @@ export function createServer(db: DatabaseSync, staticDir?: string) {
           '.js': 'text/javascript',
           '.css': 'text/css',
           '.json': 'application/json',
+          '.webmanifest': 'application/manifest+json',
           '.png': 'image/png',
           '.jpg': 'image/jpeg',
           '.webp': 'image/webp',
@@ -1147,6 +1148,8 @@ export function createServer(db: DatabaseSync, staticDir?: string) {
           headers['Cache-Control'] = 'no-cache, no-store, must-revalidate';
           headers['Pragma'] = 'no-cache';
           headers['Expires'] = '0';
+        } else if (ext === '.webmanifest' || path.basename(filePath) === 'sw.js') {
+          headers['Cache-Control'] = 'no-cache';
         } else {
           headers['Cache-Control'] = 'public, max-age=31536000, immutable';
         }

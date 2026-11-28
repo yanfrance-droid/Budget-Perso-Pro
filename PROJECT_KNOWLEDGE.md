@@ -1,8 +1,8 @@
 # Base de Connaissance Vivante — Personal Budget Pro (`PROJECT_KNOWLEDGE.md`)
 
 > **Document de référence absolu du projet**  
-> **Dernière mise à jour :** 2026-11-28 (Version 1.10.2 — Durcissement chemin restauration SQLite & hygiène dépôt)  
-> **Statut QA :** 74 suites de tests Vitest, 705 tests au vert (100 % passants).
+> **Dernière mise à jour :** 2026-11-28 (Version 1.11.0 — Installation universelle PWA multi-plateforme)  
+> **Statut QA :** 75 suites de tests Vitest, 711 tests au vert (100 % passants).
 
 ---
 
@@ -236,6 +236,12 @@ Placé à la racine du dépôt, ce script Bash interactif s'exécute avec les pr
 ---
 
 ## 7. Historique Récent des Versions Majeures
+
+- **v1.11.0 :** Intégration universelle d'installation PWA multi-plateforme (`src/hooks/usePwaInstall.ts`, `src/components/PwaInstallButton.tsx`, `src/App.tsx`, `src/pages/Settings.tsx`, `server/app.ts`, `index.html`, `public/sw.js`, `src/main.tsx`) :
+  - *Détection & Hook centralisé (`usePwaInstall`) :* Capture partagée de `beforeinstallprompt` (`preventDefault()`), écoute `appinstalled` et `matchMedia('(display-mode: standalone)')` / `navigator.standalone`, détection plateforme (`ios`, `android`, `desktop-chromium`, `desktop-safari`, `firefox`, `other`) et `isSecureContext`.
+  - *Interface & Sanctuaires intacts (`PwaInstallButton`, `App.tsx`, `Settings.tsx`) :* Auto-masquage strict en mode `standalone` ; bouton discret dans `.sidebar-bottom` (au-dessus de *Déconnexion*) et carte relais dans `Paramètres > Apparence & Confidentialité` sans modifier `.desktop-top-bar`, `.mobile-header` ni `.mobile-bottom-nav`. Installation native en 1 clic si supportée, sinon modale façon App Store (`/icon-192.png?v=2`) avec guide visuel adapté à chaque OS/navigateur et note HTTPS pour le HTTP LAN.
+  - *Conformité serveur & Service Worker passif (`server/app.ts`, `public/sw.js`, `index.html`) :* Type MIME `application/manifest+json` pour `.webmanifest`, `<html lang="fr">`, `<title>Personal Budget Pro</title>`, et Service Worker strictement passif réseau-d'abord (zéro cache `/api/*`, en-têtes `no-cache` sur `.html` préservés).
+  - *Validation QA :* Tests Vitest ajoutés dans `src/hooks/usePwaInstall.test.tsx` et `server/server.test.ts` (75 suites Vitest, 711 tests au vert).
 
 - **v1.10.2 :** Durcissement du confinement des chemins de restauration SQLite et hygiène du dépôt (`server/services/maintenanceService.ts`, `server/app.ts`, `server/restoreIntegration.test.ts`, `package.json`, `README.md`, `.dockerignore`, `CHANGELOG.md`) :
   - *Confinement canonique des instantanés (`resolveAuthorizedSnapshotPath` / `validateServerSnapshotPath`) :* Remplacement du contrôle `startsWith(backupsDir)` par une validation stricte du chemin canonique (`path.resolve`, `fs.realpathSync`, séparateur `path.sep` et `path.relative` ne commençant pas par `..` et non absolu) vérifiant qu'il s'agit d'un fichier `.db` régulier (`stat.isFile()`) strictement confiné dans `data/backups/`, avec validation préalable sur `POST /api/maintenance/backups/restore-snapshot` avant drainage ou airbag (`400`/`404`).

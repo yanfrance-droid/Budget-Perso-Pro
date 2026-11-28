@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import LoanCapitalHistoryManager from '../components/settings/LoanCapitalHistoryManager';
 import BackupProManager, { formatSnapshotIntegrityBadge } from '../components/settings/BackupProManager';
+import { PwaInstallButton } from '../components/PwaInstallButton';
 import { calculateRealBalance } from '../engine/calculations';
 import { useServerDataOptional } from '../contexts/ServerDataContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -1696,6 +1697,8 @@ export default function Settings() {
               </div>
             </div>
           </div>
+
+          <PwaInstallButton variant="card" />
         </div>
       )}
 

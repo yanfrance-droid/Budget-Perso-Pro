@@ -719,4 +719,42 @@ describe('Suite de tests d\'intégration du Backend Serveur (SQLite natif)', () 
       }
     });
   });
+
+  describe('8. Fichiers statiques PWA (.webmanifest MIME & Service Worker passif)', () => {
+    it('sert manifest.webmanifest avec Content-Type application/manifest+json et préserve no-cache sur index.html', async () => {
+      const fs = await import('node:fs');
+      const path = await import('node:path');
+      const os = await import('node:os');
+
+      const tempStaticDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pbp_pwa_static_'));
+      fs.writeFileSync(path.join(tempStaticDir, 'index.html'), '<!doctype html><html></html>');
+      fs.writeFileSync(path.join(tempStaticDir, 'manifest.webmanifest'), '{"name":"Personal Budget Pro"}');
+      fs.writeFileSync(path.join(tempStaticDir, 'sw.js'), 'self.addEventListener("install", () => {});');
+
+      const staticServer = createServer(db, tempStaticDir);
+      await new Promise<void>((resolve) => staticServer.listen(0, '127.0.0.1', resolve));
+
+      try {
+        const addr = staticServer.address() as { port: number };
+        const staticBase = `http://127.0.0.1:${addr.port}`;
+
+        const resManifest = await fetch(`${staticBase}/manifest.webmanifest`);
+        expect(resManifest.status).toBe(200);
+        expect(resManifest.headers.get('content-type')).toBe('application/manifest+json');
+        expect(resManifest.headers.get('cache-control')).toBe('no-cache');
+
+        const resSw = await fetch(`${staticBase}/sw.js`);
+        expect(resSw.status).toBe(200);
+        expect(resSw.headers.get('content-type')).toBe('text/javascript');
+        expect(resSw.headers.get('cache-control')).toBe('no-cache');
+
+        const resHtml = await fetch(`${staticBase}/index.html`);
+        expect(resHtml.status).toBe(200);
+        expect(resHtml.headers.get('cache-control')).toBe('no-cache, no-store, must-revalidate');
+      } finally {
+        await new Promise<void>((resolve) => staticServer.close(() => resolve()));
+        fs.rmSync(tempStaticDir, { recursive: true, force: true });
+      }
+    });
+  });
 });

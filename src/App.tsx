@@ -21,6 +21,7 @@ import { UndoRedoControls } from './components/ui/UndoRedoControls';
 import { MobileBottomNav } from './components/ui/MobileBottomNav';
 import { AuthModal } from './components/auth/AuthModal';
 import { ContractIntegrityBanner } from './components/ContractIntegrityBanner';
+import { PwaInstallButton } from './components/PwaInstallButton';
 import { useUIPreferences } from './contexts/UIPreferencesContext';
 
 function getPageTitle(pathname: string): string {
@@ -232,6 +233,7 @@ function AppContent() {
               <HelpCircle size={18} style={{marginRight: '8px'}} /> Aide & Documentation
             </NavLink>
             <NavLink to="/parametres" onClick={() => setIsMobileMenuOpen(false)}><Settings size={18} style={{marginRight: '8px'}} /> Paramètres</NavLink>
+            <PwaInstallButton variant="sidebar" onBeforeAction={() => setIsMobileMenuOpen(false)} />
             {isAuthenticated && (
               <div style={{ padding: '0.5rem 1rem 0.75rem 1rem' }}>
                 <button

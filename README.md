@@ -1,10 +1,10 @@
-# Personal Budget Pro (v1.10.2)
+# Personal Budget Pro (v1.11.0)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-v1.10.2-1d4ed8.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.11.0-1d4ed8.svg)](CHANGELOG.md)
 [![Runtime](https://img.shields.io/badge/Node.js-v24_Alpine-green.svg)](https://nodejs.org/)
 [![Database](https://img.shields.io/badge/SQLite-node:sqlite_WAL-blueviolet.svg)](https://sqlite.org/)
-[![Tests](https://img.shields.io/badge/Tests-705%20passing-brightgreen.svg)](package.json)
+[![Tests](https://img.shields.io/badge/Tests-711%20passing-brightgreen.svg)](package.json)
 [![Mobile](https://img.shields.io/badge/PWA-iPhone_%26_Mobile_Pro-0284c7.svg)](#-aper%C3%A7u-desktop--mobile-pro)
 [![RAM Footprint](https://img.shields.io/badge/RAM-%3C_60_Mo-success.svg)](#2-stack-technique--architecture)
 
@@ -96,7 +96,7 @@ Strictement isolée sous `768 px` (sanctuaire Desktop PC intact), l'interface mo
 * **Frontend :** SPA React 19, TypeScript strict, Vite 8, CSS natif (variables CSS & media queries), Lucide Icons, Recharts v3.
 * **Sécurité :** Hachage des mots de passe par `scrypt` (dérivation de clé résistante aux attaques matérielles) couplé à une clé de secours déterministe (`BUDGET-XXXX-XXXX-XXXX`).
 * **Empreinte système :** Moins de 60 Mo de RAM consommée au repos, CPU négligeable (< 0,1 % sur Proxmox LXC).
-* **Qualité & Tests :** 74 suites de tests automatisées, 705 tests Vitest passants (100 %).
+* **Qualité & Tests :** 75 suites de tests automatisées, 711 tests Vitest passants (100 %).
 
 ---
 
