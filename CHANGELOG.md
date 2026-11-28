@@ -6,6 +6,15 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ---
 
+## [1.10.1] - 2026-11-28
+
+### Changed
+- **Nouvelle icône officielle Desktop & Mobile PWA (`public/`, `index.html`, `public/manifest.webmanifest`) :**
+  - Déclinaison haute qualité (rééchantillonnage Lanczos sur fond bleu saphir opaque `#02132a`, zéro transparence iOS) aux formats Mobile/PWA (`apple-touch-icon.png` 180×180, `icon-192.png` 192×192, `icon-512.png` 512×512) et Desktop (`favicon-16x16.png` 16×16, `favicon-32x32.png` 32×32, `favicon.ico` multi-tailles 16/32/48).
+  - Remplacement de `favicon.svg` dans `index.html`, ajout du cache-busting `?v=2` sur l'ensemble des icônes/manifest et alignement de `theme-color` / `background_color` sur `#02132a`.
+
+---
+
 ## [1.10.0] - 2026-11-28
 
 ### Added / Changed

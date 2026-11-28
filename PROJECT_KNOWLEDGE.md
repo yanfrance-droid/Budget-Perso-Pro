@@ -1,7 +1,7 @@
 # Base de Connaissance Vivante — Personal Budget Pro (`PROJECT_KNOWLEDGE.md`)
 
 > **Document de référence absolu du projet**  
-> **Dernière mise à jour :** 2026-11-28 (Version 1.10.0 — Mobile Pro « Pilotage au pouce », PWA iOS, Cartes Tactiles & Vitrine Documentation)  
+> **Dernière mise à jour :** 2026-11-28 (Version 1.10.1 — Nouvelle icône officielle Desktop & Mobile PWA)  
 > **Statut QA :** 74 suites de tests Vitest, 704 tests au vert (100 % passants).
 
 ---
@@ -236,6 +236,9 @@ Placé à la racine du dépôt, ce script Bash interactif s'exécute avec les pr
 ---
 
 ## 7. Historique Récent des Versions Majeures
+
+- **v1.10.1 :** Intégration de la nouvelle icône officielle Desktop & Mobile PWA (`public/apple-touch-icon.png`, `public/icon-192.png`, `public/icon-512.png`, `public/favicon-16x16.png`, `public/favicon-32x32.png`, `public/favicon.ico`, `public/manifest.webmanifest`, `index.html`) :
+  - Génération Lanczos haute qualité sur fond opaque `#02132a` (180×180, 192×192, 512×512 pour PWA/iOS et 16×16, 32×32, `.ico` multi-tailles 16/32/48 pour navigateurs Desktop), cache-busting `?v=2` et alignement de `theme-color` / `background_color` sur `#02132a`.
 
 - **v1.10.0 :** Expérience **Mobile Pro « Pilotage au pouce »**, PWA iOS, Bottom Sheet clavier-proof, Cartes Tactiles Zéro Scroll Horizontal & Vitrine Documentation (`index.html`, `public/manifest.webmanifest`, `public/apple-touch-icon.png`, `public/icon-192.png`, `public/icon-512.png`, `src/index.css`, `src/App.tsx`, `src/components/ui/MobileBottomNav.tsx`, `src/components/ui/MobileFilterAccordion.tsx`, `src/hooks/useQuickAddListener.ts`, `src/contexts/UIPreferencesContext.tsx`, `src/components/settings/BackupProManager.tsx`, `CurrentExpenses.tsx`, `FixedExpenses.tsx`, `VariableExpenses.tsx`, `Incomes.tsx`, `Savings.tsx`) :
   - *Sanctuaire Desktop (`> 768 px`) strictement préservé :* Toutes les adaptations mobiles vivent dans `@media (max-width: 768px)` / `(max-width: 640px)` / `(pointer: coarse)` / `(hover: none)` et les composants de navigation basse / accordéon de filtres restent invisibles au-dessus de `768 px` (tableaux PC en `display: table` et filtres toujours dépliés).
