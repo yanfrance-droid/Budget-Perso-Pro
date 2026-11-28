@@ -228,6 +228,28 @@ export function runMigrations(db: DatabaseSync) {
     console.error("Migration cleanupParasiteVariableTemplates error:", e);
   }
 
+    // 11b. Table Métadonnées des instantanés Sauvegardes Pro
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS backup_snapshots (
+        relativePath TEXT PRIMARY KEY,
+        fileName TEXT NOT NULL,
+        type TEXT NOT NULL DEFAULT 'auto',
+        createdAt TEXT NOT NULL,
+        sizeBytes INTEGER NOT NULL DEFAULT 0,
+        sha256 TEXT,
+        dbFingerprint TEXT,
+        integrityStatus TEXT NOT NULL DEFAULT 'unknown',
+        integrityDetails TEXT,
+        transactionCount INTEGER,
+        nextcloudStatus TEXT NOT NULL DEFAULT 'disabled',
+        nextcloudError TEXT,
+        nextcloudRemotePath TEXT,
+        mirrorStatus TEXT NOT NULL DEFAULT 'disabled',
+        mirrorError TEXT,
+        pinned INTEGER NOT NULL DEFAULT 0
+      );
+    `);
+
   // Migration des index de performance pour filtres fréquents et intégrité
   try {
     db.exec(`
@@ -676,6 +698,26 @@ function createSchema(db: DatabaseSync) {
       notes TEXT,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    -- 12. Table Métadonnées des instantanés Sauvegardes Pro
+    CREATE TABLE IF NOT EXISTS backup_snapshots (
+      relativePath TEXT PRIMARY KEY,
+      fileName TEXT NOT NULL,
+      type TEXT NOT NULL DEFAULT 'auto',
+      createdAt TEXT NOT NULL,
+      sizeBytes INTEGER NOT NULL DEFAULT 0,
+      sha256 TEXT,
+      dbFingerprint TEXT,
+      integrityStatus TEXT NOT NULL DEFAULT 'unknown',
+      integrityDetails TEXT,
+      transactionCount INTEGER,
+      nextcloudStatus TEXT NOT NULL DEFAULT 'disabled',
+      nextcloudError TEXT,
+      nextcloudRemotePath TEXT,
+      mirrorStatus TEXT NOT NULL DEFAULT 'disabled',
+      mirrorError TEXT,
+      pinned INTEGER NOT NULL DEFAULT 0
     );
 
     -- Index de performance pour les filtres par date, compte, type, liens et échéances (colonnes stables du schéma de base)

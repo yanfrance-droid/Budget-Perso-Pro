@@ -5,6 +5,12 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import { createSafetyBackup } from './migrationService.ts';
 import { runMigrations } from '../db.ts';
+import {
+  getAllSnapshotMetadataMap,
+  verifySqliteBackupFile,
+  upsertSnapshotMetadata,
+  type BackupIntegrityStatus
+} from './backupManagerService.ts';
 
 export interface SystemHealthMetrics {
   uptimeSeconds: number;
@@ -1015,29 +1021,43 @@ export function runDailyAutoBackup(db: DatabaseSync): string | null {
 export interface ServerSnapshotInfo {
   fileName: string;
   relativePath: string;
-  type: 'auto' | 'safety' | 'manual';
+  type: 'auto' | 'safety' | 'manual' | 'airbag';
   label: string;
   sizeBytes: number;
   sizeFormatted: string;
   createdAt: string;
   createdFormatted: string;
+  integrityStatus: BackupIntegrityStatus;
+  integrityDetails?: string | null;
+  transactionCount: number | null;
+  nextcloudStatus: 'synced' | 'failed' | 'disabled' | 'pending';
+  nextcloudError?: string | null;
+  mirrorStatus: 'synced' | 'unavailable' | 'failed' | 'disabled';
+  mirrorError?: string | null;
+  pinned: boolean;
 }
 
 /**
  * Liste l'ensemble des instantanés SQLite (.db) disponibles sur le serveur
- * dans data/backups/auto et data/backups, classés du plus récent au plus ancien.
+ * dans data/backups/auto, data/backups/airbag et data/backups, classés du plus récent au plus ancien.
  */
-export function listServerSnapshots(): ServerSnapshotInfo[] {
-  const dbPath = process.env.DB_PATH || './data/budget.db';
+export function listServerSnapshots(db?: DatabaseSync): ServerSnapshotInfo[] {
+  let dbPath = process.env.DB_PATH || './data/budget.db';
+  if (db && typeof (db as any).location === 'function') {
+    const loc = (db as any).location();
+    if (loc) dbPath = loc;
+  }
   if (dbPath === ':memory:') return [];
 
   const dbDir = path.dirname(path.resolve(dbPath));
   const backupsDir = path.join(dbDir, 'backups');
   const autoBackupsDir = path.join(backupsDir, 'auto');
+  const airbagBackupsDir = path.join(backupsDir, 'airbag');
 
+  const metaMap = db ? getAllSnapshotMetadataMap(db) : new Map();
   const snapshots: ServerSnapshotInfo[] = [];
 
-  const inspectDirectory = (dir: string, defaultType: 'auto' | 'manual') => {
+  const inspectDirectory = (dir: string, defaultType: 'auto' | 'manual' | 'airbag') => {
     if (!fs.existsSync(dir)) return;
 
     const files = fs.readdirSync(dir);
@@ -1049,39 +1069,82 @@ export function listServerSnapshots(): ServerSnapshotInfo[] {
         const stat = fs.statSync(fullPath);
         if (!stat.isFile()) continue;
 
-        let type: 'auto' | 'safety' | 'manual' = defaultType;
+        let type: 'auto' | 'safety' | 'manual' | 'airbag' = defaultType;
         let label = 'Sauvegarde manuelle';
 
         if (file.startsWith('budget_auto_')) {
           type = 'auto';
-          const match = file.match(/budget_auto_(\d{4}-\d{2}-\d{2})\.db/);
-          label = match ? `Sauvegarde quotidienne auto (${match[1]})` : 'Sauvegarde automatique';
-        } else if (file.startsWith('budget_safety_')) {
+          const match = file.match(/budget_auto_(\d{4}-\d{2}-\d{2})(?:_(\d{2})-(\d{2}))?/);
+          label = match
+            ? `Sauvegarde auto (${match[1]}${match[2] ? ` ${match[2]}h${match[3]}` : ''})`
+            : 'Sauvegarde automatique';
+        } else if (file.startsWith('budget_airbag_')) {
+          type = 'airbag';
+          label = file.includes('pre_healer')
+            ? 'Airbag automatique (avant Safe Healer)'
+            : 'Airbag automatique (avant restauration)';
+        } else if (file.startsWith('budget_safety_') || file.startsWith('budget_healer_safety_')) {
           type = 'safety';
-          label = 'Copie de sécurité avant restauration';
+          label = file.includes('healer')
+            ? 'Copie de sécurité avant Safe Healer'
+            : 'Copie de sécurité avant restauration';
         } else if (file.startsWith('budget_backup_')) {
           type = 'manual';
           label = 'Instantané manuel';
         }
 
+        const relativePath = path.relative(backupsDir, fullPath).replace(/\\/g, '/');
         const dateObj = new Date(stat.mtime);
         const createdFormatted = `${dateObj.toLocaleDateString('fr-FR')} à ${dateObj.toLocaleTimeString('fr-FR')}`;
 
+        let meta = metaMap.get(relativePath);
+        if (!meta && db) {
+          const check = verifySqliteBackupFile(fullPath);
+          meta = {
+            relativePath,
+            fileName: file,
+            type,
+            createdAt: dateObj.toISOString(),
+            sizeBytes: check.sizeBytes,
+            sha256: check.sha256,
+            dbFingerprint: null,
+            integrityStatus: check.integrityStatus,
+            integrityDetails: check.integrityDetails,
+            transactionCount: check.transactionCount,
+            nextcloudStatus: 'disabled',
+            nextcloudError: null,
+            nextcloudRemotePath: null,
+            mirrorStatus: 'disabled',
+            mirrorError: null,
+            pinned: false
+          };
+          upsertSnapshotMetadata(db, meta);
+        }
+
         snapshots.push({
           fileName: file,
-          relativePath: path.relative(backupsDir, fullPath).replace(/\\/g, '/'),
+          relativePath,
           type,
           label,
           sizeBytes: stat.size,
           sizeFormatted: formatBytes(stat.size),
-          createdAt: dateObj.toISOString(),
-          createdFormatted
+          createdAt: meta?.createdAt || dateObj.toISOString(),
+          createdFormatted,
+          integrityStatus: meta?.integrityStatus || 'unknown',
+          integrityDetails: meta?.integrityDetails || null,
+          transactionCount: meta?.transactionCount ?? null,
+          nextcloudStatus: meta?.nextcloudStatus || 'disabled',
+          nextcloudError: meta?.nextcloudError || null,
+          mirrorStatus: meta?.mirrorStatus || 'disabled',
+          mirrorError: meta?.mirrorError || null,
+          pinned: Boolean(meta?.pinned)
         });
       } catch {}
     }
   };
 
   inspectDirectory(autoBackupsDir, 'auto');
+  inspectDirectory(airbagBackupsDir, 'airbag');
   inspectDirectory(backupsDir, 'manual');
 
   // Trier par date décroissante (les plus récents en premier)
@@ -1127,10 +1190,14 @@ export function restoreServerSnapshot(
  * Supprime tous les fichiers de sauvegarde (.db, .json) situés dans le dossier backups
  * et ses sous-dossiers (auto, manual, safety, etc.) sans jamais toucher à la base principale active.
  */
-export function purgeServerBackups(): { success: boolean; deletedCount: number; message: string } {
-  const dbPath = process.env.DB_PATH || './data/budget.db';
+export function purgeServerBackups(db?: DatabaseSync): { success: boolean; deletedCount: number; skippedPinnedCount: number; message: string } {
+  let dbPath = process.env.DB_PATH || './data/budget.db';
+  if (db && typeof (db as any).location === 'function') {
+    const loc = (db as any).location();
+    if (loc) dbPath = loc;
+  }
   if (dbPath === ':memory:') {
-    return { success: true, deletedCount: 0, message: 'Aucune sauvegarde physique en mode mémoire.' };
+    return { success: true, deletedCount: 0, skippedPinnedCount: 0, message: 'Aucune sauvegarde physique en mode mémoire.' };
   }
 
   const resolvedDbPath = path.resolve(dbPath);
@@ -1138,10 +1205,12 @@ export function purgeServerBackups(): { success: boolean; deletedCount: number; 
   const backupsDir = path.join(dbDir, 'backups');
 
   if (!fs.existsSync(backupsDir)) {
-    return { success: true, deletedCount: 0, message: 'Le dossier des sauvegardes est vide.' };
+    return { success: true, deletedCount: 0, skippedPinnedCount: 0, message: 'Le dossier des sauvegardes est vide.' };
   }
 
+  const metaMap = db ? getAllSnapshotMetadataMap(db) : new Map();
   let deletedCount = 0;
+  let skippedPinnedCount = 0;
 
   const purgeDirectoryRecursive = (dir: string) => {
     if (!fs.existsSync(dir)) return;
@@ -1160,9 +1229,19 @@ export function purgeServerBackups(): { success: boolean; deletedCount: number; 
       } else if (entry.isFile()) {
         const ext = path.extname(entry.name).toLowerCase();
         if (ext === '.db' || ext === '.json' || ext === '.sqlite' || ext === '.sqlite3') {
+          const relPath = path.relative(backupsDir, fullPath).replace(/\\/g, '/');
+          if (metaMap.get(relPath)?.pinned) {
+            skippedPinnedCount++;
+            continue;
+          }
           try {
             fs.unlinkSync(fullPath);
             deletedCount++;
+            if (db) {
+              try {
+                db.prepare('DELETE FROM backup_snapshots WHERE relativePath = ? AND pinned = 0').run(relPath);
+              } catch {}
+            }
           } catch (err: any) {
             console.warn(`Impossible de supprimer la sauvegarde ${fullPath}:`, err.message);
           }
@@ -1173,9 +1252,11 @@ export function purgeServerBackups(): { success: boolean; deletedCount: number; 
 
   purgeDirectoryRecursive(backupsDir);
 
+  const pinnedNote = skippedPinnedCount > 0 ? ` (${skippedPinnedCount} instantané(s) épinglé(s) 📌 conservé(s))` : '';
   return {
     success: true,
     deletedCount,
-    message: `${deletedCount} fichier(s) de sauvegarde supprimé(s) avec succès.`
+    skippedPinnedCount,
+    message: `${deletedCount} fichier(s) de sauvegarde supprimé(s) avec succès${pinnedNote}.`
   };
 }

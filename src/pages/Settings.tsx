@@ -9,13 +9,15 @@ import {
   KeyRound, Lock, Terminal, FileText, Moon, Sun, Eye, EyeOff, Palette,
   TrendingDown, Cpu, Network, Activity, Clock, HelpCircle, BookOpen, ExternalLink, Heart, Power, Star,
   Tag,
-  Info
+  Info,
+  Pin
 } from 'lucide-react';
 import LoanCapitalHistoryManager from '../components/settings/LoanCapitalHistoryManager';
+import BackupProManager, { formatSnapshotIntegrityBadge } from '../components/settings/BackupProManager';
 import { calculateRealBalance } from '../engine/calculations';
 import { useServerDataOptional } from '../contexts/ServerDataContext';
 import { useAuth } from '../contexts/AuthContext';
-import { apiClient, type DoctorReport, type HealerResult, type HealerActionPlan } from '../services/apiClient';
+import { apiClient, type DoctorReport, type HealerResult, type HealerActionPlan, type BackupSnapshotDto } from '../services/apiClient';
 import { useUIPreferences } from '../contexts/UIPreferencesContext';
 import { resolvePrimaryAccountId, getAccountTypeLabel } from '../services/accountPresentation';
 
@@ -240,16 +242,8 @@ export default function Settings() {
   const [isLoadingLogs, setIsLoadingLogs] = useState(false);
 
   // États Instantanés Sauvegardes Serveur (.db)
-  const [serverSnapshots, setServerSnapshots] = useState<Array<{
-    fileName: string;
-    relativePath: string;
-    type: 'auto' | 'safety' | 'manual';
-    label: string;
-    sizeBytes: number;
-    sizeFormatted: string;
-    createdAt: string;
-    createdFormatted: string;
-  }>>([]);
+  const [serverSnapshots, setServerSnapshots] = useState<BackupSnapshotDto[]>([]);
+  const [togglingPinPath, setTogglingPinPath] = useState<string | null>(null);
   const [selectedSnapshotFileName, setSelectedSnapshotFileName] = useState<string>('');
   const [isLoadingSnapshots, setIsLoadingSnapshots] = useState(false);
   const [isRestoringSnapshot, setIsRestoringSnapshot] = useState(false);
@@ -322,6 +316,18 @@ export default function Settings() {
       setMaintenanceMessage({ type: 'error', text: err.message || 'Échec de la restauration de l\'instantané.' });
     } finally {
       setIsRestoringSnapshot(false);
+    }
+  };
+
+  const handleTogglePinSnapshot = async (snap: BackupSnapshotDto) => {
+    setTogglingPinPath(snap.relativePath);
+    try {
+      await apiClient.maintenance.pinSnapshot(snap.relativePath, !snap.pinned);
+      await fetchServerSnapshots();
+    } catch (err: any) {
+      setMaintenanceMessage({ type: 'error', text: err.message || 'Impossible de modifier l’épingle.' });
+    } finally {
+      setTogglingPinPath(null);
     }
   };
 
@@ -1287,6 +1293,13 @@ export default function Settings() {
             </div>
           )}
 
+          {/* SOUS-SECTION 0 : SAUVEGARDES PRO (PLANNING, SSD, NEXTCLOUD 2FA, MIROIR) */}
+          <BackupProManager
+            isAuthenticated={isAuthenticated}
+            onBackupExecuted={fetchServerSnapshots}
+            onMessage={setMaintenanceMessage}
+          />
+
           {/* SOUS-SECTION 1 : EXPORT ANALYTIQUE EXCEL */}
           <div className="card" style={{ padding: '1.5rem', marginBottom: '1.5rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.75rem' }}>
@@ -1372,29 +1385,119 @@ export default function Settings() {
                   {isLoadingSnapshots ? 'Recherche des instantanés...' : 'Aucun instantané disponible sur le serveur pour le moment.'}
                 </div>
               ) : (
-                <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
-                  <select
-                    className="form-control"
-                    style={{ maxWidth: '480px', fontSize: '0.85rem' }}
-                    value={selectedSnapshotFileName}
-                    onChange={e => setSelectedSnapshotFileName(e.target.value)}
-                  >
-                    {serverSnapshots.map(snap => (
-                      <option key={snap.relativePath} value={snap.relativePath}>
-                        {snap.type === 'auto' ? '📅 [Auto] ' : snap.type === 'safety' ? '🛡️ [Sécurité] ' : '💾 [Manuel] '}
-                        {snap.label} — {snap.createdFormatted} ({snap.sizeFormatted})
-                      </option>
-                    ))}
-                  </select>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                  <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                    <select
+                      className="form-control"
+                      style={{ maxWidth: '480px', fontSize: '0.85rem' }}
+                      value={selectedSnapshotFileName}
+                      onChange={e => setSelectedSnapshotFileName(e.target.value)}
+                    >
+                      {serverSnapshots.map(snap => (
+                        <option key={snap.relativePath} value={snap.relativePath}>
+                          {snap.pinned ? '📌 ' : ''}
+                          {snap.type === 'auto' ? '📅 [Auto] ' : snap.type === 'airbag' ? '🛡️ [Airbag] ' : snap.type === 'safety' ? '🛡️ [Sécurité] ' : '💾 [Manuel] '}
+                          {snap.label} — {snap.createdFormatted} ({snap.sizeFormatted})
+                        </option>
+                      ))}
+                    </select>
 
-                  <Button
-                    variant="primary"
-                    icon={<RotateCcw size={15} />}
-                    onClick={() => setIsConfirmSnapshotModalOpen(true)}
-                    disabled={!selectedSnapshotFileName || isRestoringSnapshot}
-                  >
-                    {isRestoringSnapshot ? 'Restauration en cours...' : 'Restaurer cet instantané'}
-                  </Button>
+                    <Button
+                      variant="primary"
+                      icon={<RotateCcw size={15} />}
+                      onClick={() => setIsConfirmSnapshotModalOpen(true)}
+                      disabled={!selectedSnapshotFileName || isRestoringSnapshot}
+                    >
+                      {isRestoringSnapshot ? 'Restauration en cours...' : 'Restaurer cet instantané'}
+                    </Button>
+                  </div>
+
+                  <div style={{ overflowX: 'auto' }}>
+                    <table className="table" style={{ fontSize: '0.82rem', marginBottom: 0 }}>
+                      <thead>
+                        <tr>
+                          <th>Instantané</th>
+                          <th>Intégrité</th>
+                          <th>Taille</th>
+                          <th>Transactions</th>
+                          <th>Synchro Nextcloud</th>
+                          <th style={{ width: '140px' }}>Protection / Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {serverSnapshots.map(snap => {
+                          const integrityBadge = formatSnapshotIntegrityBadge(snap.integrityStatus);
+                          return (
+                            <tr key={snap.relativePath}>
+                              <td>
+                                <div style={{ fontWeight: 600 }}>{snap.label}</div>
+                                <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary, #666)' }}>
+                                  {snap.fileName} • {snap.createdFormatted}
+                                </div>
+                              </td>
+                              <td>
+                                <span
+                                  className="badge"
+                                  style={{ backgroundColor: integrityBadge.bg, color: integrityBadge.color }}
+                                  title={snap.integrityDetails || undefined}
+                                >
+                                  {integrityBadge.label}
+                                </span>
+                              </td>
+                              <td style={{ fontVariantNumeric: 'tabular-nums' }}>{snap.sizeFormatted}</td>
+                              <td style={{ fontVariantNumeric: 'tabular-nums' }}>
+                                {snap.transactionCount !== null && snap.transactionCount !== undefined ? snap.transactionCount : '—'}
+                              </td>
+                              <td>
+                                {snap.nextcloudStatus === 'synced' && (
+                                  <span className="badge" style={{ backgroundColor: 'rgba(2, 132, 199, 0.12)', color: '#0369a1' }}>
+                                    ☁️ Synchronisé
+                                  </span>
+                                )}
+                                {snap.nextcloudStatus === 'failed' && (
+                                  <span
+                                    className="badge"
+                                    style={{ backgroundColor: 'rgba(239, 68, 68, 0.12)', color: '#991b1b' }}
+                                    title={snap.nextcloudError || 'Échec synchronisation Nextcloud'}
+                                  >
+                                    ⚠️ Échec
+                                  </span>
+                                )}
+                                {(!snap.nextcloudStatus || snap.nextcloudStatus === 'disabled' || snap.nextcloudStatus === 'pending') && (
+                                  <span style={{ color: 'var(--text-secondary, #888)' }}>Local uniquement</span>
+                                )}
+                              </td>
+                              <td>
+                                <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                                  <Button
+                                    variant={snap.pinned ? 'primary' : 'outline'}
+                                    onClick={() => handleTogglePinSnapshot(snap)}
+                                    disabled={togglingPinPath === snap.relativePath}
+                                    title={snap.pinned ? 'Désépingler (autoriser la purge auto)' : 'Épingler 📌 (protéger contre toute purge auto)'}
+                                    aria-label={snap.pinned ? `Désépingler ${snap.fileName}` : `Épingler ${snap.fileName}`}
+                                    style={{ padding: '0.25rem 0.5rem', fontSize: '0.78rem' }}
+                                  >
+                                    <Pin size={13} /> {snap.pinned ? 'Épinglé' : '📌'}
+                                  </Button>
+                                  <Button
+                                    variant="outline"
+                                    onClick={() => {
+                                      setSelectedSnapshotFileName(snap.relativePath);
+                                      setIsConfirmSnapshotModalOpen(true);
+                                    }}
+                                    style={{ padding: '0.25rem 0.5rem', fontSize: '0.78rem' }}
+                                    title="Restaurer cet instantané"
+                                  >
+                                    <RotateCcw size={13} />
+                                  </Button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               )}
             </div>

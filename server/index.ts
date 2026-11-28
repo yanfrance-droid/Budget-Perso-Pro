@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { initDatabase } from './db.ts';
 import { createServer } from './app.ts';
 import { writeTechnicalLog } from './services/loggerService.ts';
-import { runDailyAutoBackup } from './services/maintenanceService.ts';
+import { startBackupScheduler, stopBackupScheduler } from './services/backupManagerService.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -26,6 +26,7 @@ let isShuttingDown = false;
 export async function gracefulShutdown(exitCode = 0, trigger = 'UNKNOWN') {
   if (isShuttingDown) return;
   isShuttingDown = true;
+  stopBackupScheduler();
   console.log(`[Arrêt] Fermeture ordonnée initiée (signal/trigger: ${trigger})...`);
   writeTechnicalLog('WARN', `Fermeture ordonnée du serveur (trigger: ${trigger}, code: ${exitCode})`);
 
@@ -69,11 +70,6 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log('Prêt pour les connexions PC, iPhone et VPN Proxmox.');
   writeTechnicalLog('INFO', `Serveur opérationnel sur http://0.0.0.0:${PORT}`);
 
-  // Exécution initiale de la sauvegarde automatique quotidienne
-  runDailyAutoBackup(db);
-
-  // Vérification périodique toutes les 6 heures pour déclencher le backup quotidien
-  setInterval(() => {
-    runDailyAutoBackup(db);
-  }, 6 * 60 * 60 * 1000);
+  // Démarrage du planificateur Sauvegardes Pro (heure locale serveur, rechargé à chaud)
+  startBackupScheduler(db);
 });

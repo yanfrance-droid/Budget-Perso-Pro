@@ -1,8 +1,8 @@
 # Base de Connaissance Vivante — Personal Budget Pro (`PROJECT_KNOWLEDGE.md`)
 
 > **Document de référence absolu du projet**  
-> **Dernière mise à jour :** 2026-11-28 (Version 1.8.3 — Correctif Récurrences Zombies : `null` vs `undefined` & Synchronisation `refreshAll()`)  
-> **Statut QA :** 71 suites de tests Vitest, 687 tests au vert (100 % passants).
+> **Dernière mise à jour :** 2026-11-28 (Version 1.9.0 — Module Sauvegardes Pro : Planning local, SSD Proxmox, Nextcloud WebDAV 2FA & Miroir externe)  
+> **Statut QA :** 72 suites de tests Vitest, 697 tests au vert (100 % passants).
 
 ---
 
@@ -78,7 +78,7 @@ flowchart TD
 
 ## 3. Modèle de Données & Tables Clés
 
-La base SQLite contient 12 tables relationnelles initialisées et migrées dans [`server/db.ts`](file:///c:/Users/Yann/.gemini/antigravity-ide/scratch/personal-budget-pro/server/db.ts) :
+La base SQLite contient 13 tables relationnelles initialisées et migrées dans [`server/db.ts`](file:///c:/Users/Yann/.gemini/antigravity-ide/scratch/personal-budget-pro/server/db.ts) :
 
 1. `users` : Comptes utilisateurs locaux, hash de mot de passe `scrypt`, salt, et clé de secours (`BUDGET-XXXX-XXXX-XXXX`).
 2. `sessions` : Jetons d'authentification porteurs d'une validité de 30 jours (`expires_at > datetime('now')`).
@@ -93,7 +93,8 @@ La base SQLite contient 12 tables relationnelles initialisées et migrées dans 
 9. `loan_capital_history` : Relevés périodiques du capital restant dû pour le suivi patrimonial et l'export Excel.
 10. `recurrence_templates` : Modèles d'échéances récurrentes (charges fixes, abonnements, préavis, dates de fin d'engagement / fin de promo, dates de fin de contrat `contract_end_date`).
 11. `planned_expenses` : Dépenses prévisionnelles / Wishlist isolées du livre des comptes actifs.
-12. `app_settings` : Paramètres centralisés du tableau de bord (clé/valeur : solde bancaire manuel, encours cartes 1, 2 et 3).
+12. `app_settings` : Paramètres centralisés du tableau de bord (solde manuel, cartes 1/2/3) et configuration dynamique Sauvegardes Pro (`backup_pro_config`).
+13. `backup_snapshots` : Métadonnées des instantanés Sauvegardes Pro (intégrité `PRAGMA integrity_check`, SHA-256, empreinte DB, nombre de transactions, statuts Nextcloud/Miroir, drapeau `pinned`).
 
 ---
 
@@ -235,6 +236,15 @@ Placé à la racine du dépôt, ce script Bash interactif s'exécute avec les pr
 ---
 
 ## 7. Historique Récent des Versions Majeures
+
+- **v1.9.0 :** Module **Sauvegardes Pro** — Planning flexible en heure locale, SSD Proxmox prioritaire, Nextcloud WebDAV 2FA & Miroir externe (`server/services/backupManagerService.ts`, `server/db.ts`, `server/app.ts`, `server/index.ts`, `server/services/maintenanceService.ts`, `src/components/settings/BackupProManager.tsx`, `src/pages/Settings.tsx`, `src/services/apiClient.ts`) :
+  - *Configuration dynamique & table métadonnées (`backup_snapshots`, `app_settings`) :* Migration non destructive (`CREATE TABLE IF NOT EXISTS backup_snapshots`) et configuration persistée dans `app_settings` (`backup_pro_config`) sans redémarrage Docker requis lors d'un changement.
+  - *Planificateur dynamique en heure locale serveur (`startBackupScheduler`, `reloadBackupScheduler`) :* Rechargement à chaud à la volée, horaires quotidiens multiples configurables, choix des jours de la semaine, calcul strict en heure locale serveur (`TZ=Europe/Paris`) sans décalage UTC.
+  - *Backup SQLite à chaud & contrôle d'intégrité immédiat (`runBackupCycle`, `verifySqliteBackupFile`) :* Capture à chaud via `VACUUM INTO` sur le SSD Proxmox, audit immédiat via `PRAGMA integrity_check`, comptage des transactions actives et empreinte SHA-256.
+  - *Rétention intelligente, déduplication & protection (`applyRetentionPolicy`, `pinServerSnapshot`) :* Rétention en jours paramétrable, option « Garder 1 archive par mois » (1er du mois), option « Ignorer si la base n'a pas changé » (empreinte déterministe des tables métier), protection stricte des instantanés épinglés (`📌`) et **Airbag automatique** (`triggerAirbagBackupIfEnabled`) avant restauration ou exécution Safe Healer.
+  - *Synchronisation Nextcloud WebDAV (2FA) & Miroir externe résilient :* Client WebDAV natif via `fetch` Node.js 24 (`Auth Basic` + Mot de passe d'application), vérification/création récursive du dossier cible (`PROPFIND` / `MKCOL`), masquage strict du mot de passe sur les endpoints `GET` (`hasAppPassword: boolean`), rétention distante indépendante, et détection automatique de disponibilité du dossier miroir externe. En cas d'indisponibilité distante ou miroir, la sauvegarde locale SSD reste 100 % valide.
+  - *Interface Onglet Sauvegardes & Restauration (`BackupProManager.tsx`, `Settings.tsx`) :* Panneaux Planning / SSD Proxmox / Nextcloud 2FA (avec micro-aide et bouton *Tester la connexion*) / Miroir externe, bouton *Sauvegarder maintenant*, et tableau enrichi des instantanés (`✅ Sain`, poids, nombre de transactions, statut Nextcloud, épingle `📌`).
+  - *Couverture QA & Tests :* 72 suites de tests Vitest, 697 tests au vert (100 % passants).
 
 - **v1.8.3 :** Correctif « Récurrences Zombies » (`null` vs `undefined`), Synchronisation `refreshAll()` & Test d'Intégration API HTTP (`server/services/recurrenceService.ts`, `server/services/transactionService.ts`, `src/pages/FixedExpenses.tsx`, `src/pages/VariableExpenses.tsx`, `src/pages/Savings.tsx`, `src/pages/Incomes.tsx`, `server/serverIntegration.test.ts`) :
   - *Réactivation durable des charges fixes, variables & épargne (`FixedExpenses.tsx`, `VariableExpenses.tsx`, `Savings.tsx`, `recurrenceService.ts`) :* Envoi explicite de `disabledFromMonth: null` (jamais `undefined`) lors d'une réactivation pour « ce mois et tous les mois futurs ». Côté serveur, `saveRecurrenceTemplate` distingue `null` (remet `disabledFromMonth = NULL` en base et repasse les occurrences futures `disabled` de `M..M+12` à `'planned'` avec `isCustomized = 0`) de `undefined` (conservation de l'existant).

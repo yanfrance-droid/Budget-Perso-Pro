@@ -1,9 +1,9 @@
-# Personal Budget Pro (v1.8.2)
+# Personal Budget Pro (v1.9.0)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Runtime](https://img.shields.io/badge/Node.js-v24_Alpine-green.svg)](https://nodejs.org/)
 [![Database](https://img.shields.io/badge/SQLite-node:sqlite_WAL-blueviolet.svg)](https://sqlite.org/)
-[![Tests](https://img.shields.io/badge/Tests-680%20passing-brightgreen.svg)](package.json)
+[![Tests](https://img.shields.io/badge/Tests-697%20passing-brightgreen.svg)](package.json)
 [![RAM Footprint](https://img.shields.io/badge/RAM-%3C_60_Mo-success.svg)](#2-stack-technique--architecture)
 
 **Personal Budget Pro** est une application web auto-hébergée (*self-hosted*) de gestion budgétaire, d'anticipation de trésorerie (*cash-flow*) et de pilotage d'endettement.
@@ -51,6 +51,8 @@ Console d'infrastructure affichant l'état du runtime Node.js 24, le contrôle B
   Planification d'achats futurs avec degré d'urgence (`urgent`, `medium`, `low`), date cible et enveloppe estimée, sans impacter les comptes bancaires actifs.
 * **Diagnostic d'Intégrité (DB Doctor) & Réparations Sécurisées (Safe Healer) :**  
   Scanner forensic 100 % passif vérifiant l'intégrité B-Tree SQLite et 13 règles d'anomalies structurelles réelles. Simulation à blanc (Dry-Run 100 % passif via Savepoint) et application chirurgicale avec sauvegarde physique préalable atomique (VACUUM INTO). Démarrage système 100 % passif (Safe Boot).
+* **Module Sauvegardes Pro (SSD Proxmox, Nextcloud WebDAV 2FA & Miroir externe) :**  
+  Planificateur flexible en heure locale serveur (multi-horaires quotidiens et sélection des jours, rechargé à chaud sans redémarrage Docker), sauvegardes SQLite à chaud (`VACUUM INTO`) vérifiées par `PRAGMA integrity_check`, déduplication si inchangé, rétention intelligente (jours + 1 archive mensuelle le 1er du mois), verrouillage par épingle (`📌`), **Airbag automatique** avant restauration/Safe Healer, réplication Nextcloud WebDAV 100 % compatible 2FA (`Mot de passe d'application` via `fetch` natif) et miroir externe non bloquant.
 * **Mode Discret & Thèmes :**  
   Floutage instantané des montants sensibles pour consultation sur écran partagé ou en lieu public. Support des thèmes sombre et clair.
 
@@ -63,7 +65,7 @@ Console d'infrastructure affichant l'état du runtime Node.js 24, le contrôle B
 * **Frontend :** SPA React 19, TypeScript strict, Vite, Tailwind CSS, Lucide Icons, Recharts v3.
 * **Sécurité :** Hachage des mots de passe par `scrypt` (dérivation de clé résistante aux attaques matérielles) couplé à une clé de secours déterministe (`BUDGET-XXXX-XXXX-XXXX`).
 * **Empreinte système :** Moins de 60 Mo de RAM consommée au repos, CPU négligeable (< 0,1 % sur Proxmox LXC).
-* **Qualité & Tests :** 70 suites de tests automatisées, 675 tests Vitest passants (100 %).
+* **Qualité & Tests :** 72 suites de tests automatisées, 697 tests Vitest passants (100 %).
 
 ---
 
@@ -140,13 +142,19 @@ Lorsqu'une anomalie relationnelle est détectée par le DB Doctor, le moteur **S
 
 ---
 
-## 5. Persistance & Sauvegardes
+## 5. Persistance & Sauvegardes Pro
 
 Deux volumes locaux suffisent à pérenniser l'ensemble des données :
-* `./data:/app/data` : Contient la base de données SQLite `budget.db` et le dossier des sauvegardes automatiques (`data/backups/`).
+* `./data:/app/data` : Contient la base de données SQLite `budget.db` et le dossier des sauvegardes (`data/backups/`, `auto/`, `airbag/`).
 * `./logs:/app/logs` : Contient les journaux tournants de maintenance technique.
 
-Les exports complets au format classeur **Microsoft Excel** / **LibreOffice Calc** (`.xlsx`) et dumps SQLite bruts (`.db`) sont directement téléchargeables depuis la rubrique *Paramètres > Sauvegardes*.
+En complément, le module **Sauvegardes Pro** (onglet **Paramètres > Sauvegardes & Restauration**) permet de piloter sans redémarrage Docker :
+* **Planning en heure locale serveur (`TZ=Europe/Paris`) :** activation ON/OFF, plusieurs créneaux horaires par jour (ex. `03:00`, `14:00`) et sélection des jours de la semaine.
+* **SSD Proxmox prioritaire :** sauvegarde à chaud `VACUUM INTO` contrôlée immédiatement par `PRAGMA integrity_check`, rétention en jours configurable, conservation d'une archive mensuelle (1er du mois), option *« Ignorer si la base n'a pas changé »*, **Airbag automatique** avant restauration ou Safe Healer, et protection individuelle par épingle (`📌`).
+* **Synchronisation Nextcloud WebDAV (2FA) :** connexion via `fetch` natif Node.js 24 et **Mot de passe d'application** Nextcloud (jamais renvoyé en clair par l'API), bouton *« Tester la connexion »* (`PROPFIND`/`MKCOL`) et rétention distante indépendante. Une erreur réseau n'affecte jamais la validité de l'instantané local SSD.
+* **Miroir externe optionnel (NAS / Freebox) :** montable en volume Docker supplémentaire (ex. `- /mnt/freebox/budget_backups:/mnt/mirror`), avec détection automatique de disponibilité (*Monté / Non monté*) sans jamais bloquer le cycle local.
+
+Les exports complets au format classeur **Microsoft Excel** / **LibreOffice Calc** (`.xlsx`) et dumps SQLite bruts (`.db`) restent également téléchargeables depuis la même rubrique.
 
 ---
 

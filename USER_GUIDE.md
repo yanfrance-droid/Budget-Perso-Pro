@@ -175,9 +175,13 @@ Suivez avec une précision mathématique le désendettement de votre foyer :
 
 Vos données financières sont précieuses et confidentielles. Voici comment les préserver :
 
-### 10.1. Sauvegardes Automatiques à Chaud
-- Chaque jour, le serveur exécute un `VACUUM INTO` créant une copie fidèle de votre base `budget.db` dans `data/backups/auto/`.
-- Les 7 derniers jours glissants sont conservés automatiquement.
+### 10.1. Sauvegardes Pro (Planning local, SSD Proxmox, Nextcloud 2FA & Miroir)
+Depuis **Paramètres → Sauvegardes & Restauration**, le module **Sauvegardes Pro** protège automatiquement votre base SQLite sans redémarrage serveur :
+- **Planning flexible en heure locale :** activez/désactivez la planification, choisissez un ou plusieurs horaires par jour (ex. `03:00` et `14:00`) et cochez les jours souhaités. Un bouton **« Sauvegarder maintenant »** permet de déclencher un cycle immédiat à tout moment.
+- **SSD Proxmox prioritaire :** chaque instantané est généré à chaud via `VACUUM INTO` et contrôlé immédiatement par `PRAGMA integrity_check`. Configurez la rétention en jours, la conservation d'une archive mensuelle (1er du mois), l'option *« Ignorer si la base n'a pas changé »* et l'**Airbag automatique** avant toute restauration ou réparation Safe Healer.
+- **Nextcloud WebDAV (compatible 2FA) :** saisissez l'URL Nextcloud, votre utilisateur, un **Mot de passe d'application** généré dans *Nextcloud → Paramètres → Sécurité*, le dossier cible et votre rétention distante indépendante, puis vérifiez avec **« Tester la connexion »**.
+- **Miroir externe optionnel :** répliquez vos copies vers un NAS ou volume Docker monté (voyant *Monté / Non monté* intégré). En cas de coupure réseau Nextcloud ou de miroir absent, la sauvegarde locale SSD reste 100 % valide.
+- **Protection & contrôle visuel :** dans la liste des instantanés, vérifiez le badge `✅ Sain`, le poids et le nombre de transactions, puis cliquez sur **`📌`** pour épingler un instantané critique et le verrouiller contre toute purge automatique.
 
 ### 10.2. Export Excel Certifié
 - Depuis l'onglet Paramètres, cliquez sur **Exporter en Excel**.

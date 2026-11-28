@@ -6,6 +6,31 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ---
 
+## [1.9.0] - 2026-11-28
+
+### Added
+- **Module Sauvegardes Pro (`server/services/backupManagerService.ts`, `server/db.ts`, `server/app.ts`, `server/index.ts`, `src/components/settings/BackupProManager.tsx`, `src/pages/Settings.tsx`) :**
+  - **Configuration dynamique en SQLite :** Persistance dans `app_settings` (`backup_pro_config`) et table métadonnées `backup_snapshots` créée de façon non destructive (`CREATE TABLE IF NOT EXISTS`) avec rechargement instantané du planificateur en mémoire sans redémarrage Docker.
+  - **Planning flexible en heure locale serveur (`TZ=Europe/Paris`) :** Interrupteur ON/OFF, liste multi-horaires personnalisable par jour (ex. `["03:00", "14:00"]`), sélection des jours de la semaine, affichage de la prochaine sauvegarde prévue et bouton **« Sauvegarder maintenant »**.
+  - **SSD Proxmox prioritaire & contrôle d'intégrité à chaud :** Sauvegarde atomique à chaud via `VACUUM INTO`, contrôle immédiat via `PRAGMA integrity_check`, comptage des transactions actives et calcul SHA-256.
+  - **Rétention avancée, déduplication & protection (`📌`) :** Rétention locale en jours configurable, option *« Garder 1 archive par mois »* (1er du mois), option *« Ignorer si la base n'a pas changé »* (empreinte déterministe des tables métier), **Airbag automatique** avant restauration ou Safe Healer, et bouton épingle (`📌`) protégeant tout instantané contre la purge automatique.
+  - **Synchronisation Nextcloud WebDAV (100 % compatible 2FA) :** Client WebDAV pur via `fetch` natif Node.js 24 (`Auth Basic` + *Mot de passe d'application*), résolution souple d'URL Nextcloud/WebDAV, création/vérification récursive du dossier cible (`PROPFIND` / `MKCOL`), masquage strict du secret côté `GET` (`hasAppPassword: true`), bouton *« Tester la connexion »*, voyant de statut et rétention distante indépendante.
+  - **Miroir externe optionnel (NAS / Volume Docker) :** Détection de montage en lecture/écriture sans jamais bloquer ni faire échouer la sauvegarde SSD locale si le miroir ou Nextcloud est indisponible.
+  - **Endpoints API & Liste enrichie :** Routes `/api/maintenance/backups/config` (`GET`/`POST`), `/api/maintenance/backups/test-nextcloud` (`POST`), `/api/maintenance/backups/run-now` (`POST`), `/api/maintenance/backups/pin` (`PATCH`/`POST`), et tableau détaillé des instantanés (`✅ Sain`, taille, nombre de transactions, statut synchro Nextcloud, épingle `📌`).
+  - **Validation QA & Tests :** 9 nouveaux tests backend/HTTP dans `server/services/backupManagerService.test.ts` et test d'intégration UI dans `src/pages/Settings.test.tsx` (72 suites Vitest, 697 tests au vert).
+
+---
+
+## [1.8.3] - 2026-11-28
+
+### Fixed
+- **Correctif « Récurrences Zombies » (`null` vs `undefined` & synchronisation `refreshAll()`) :**
+  - Envoi explicite de `disabledFromMonth: null` lors des réactivations durables (charges fixes, variables et épargne) et gestion serveur distincte de `undefined` pour réactiver les occurrences futures `M..M+12`.
+  - Envoi explicite de `disabledFromMonth: selectedMonth` sur désactivation durable de l'épargne et `templateId: null` / `recurrenceDay: null` lors du détachement en ponctuel (revenus & charges variables).
+  - Ajout de `await serverData.refreshAll()` sur la désactivation durable et d'un test d'intégration HTTP E2E dans `server/serverIntegration.test.ts` (71 suites Vitest, 687 tests au vert).
+
+---
+
 ## [1.8.2] - 2026-11-27
 
 ### Fixed

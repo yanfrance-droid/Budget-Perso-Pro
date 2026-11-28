@@ -520,4 +520,128 @@ describe('Settings page - Protection des requêtes de maintenance', () => {
       expect(otherRow.textContent).not.toContain('(Tableau de bord)');
     });
   });
+
+  describe('Sauvegardes Pro - Panneau BackupProManager et liste des instantanés améliorée', () => {
+    afterEach(() => { cleanup(); });
+
+    it('affiche le panneau Sauvegardes Pro, teste Nextcloud et épingle un instantané sain', async () => {
+      mockIsAuthenticated = true;
+      mockServerData = {
+        categories: [],
+        accounts: [],
+        incomePayers: [],
+        transactions: [],
+        loans: [],
+        refreshAll: vi.fn()
+      };
+
+      const getConfigSpy = vi.spyOn(apiClient.maintenance, 'getBackupConfig').mockResolvedValue({
+        config: {
+          schedule: { enabled: true, times: ['03:00'], daysOfWeek: [0, 1, 2, 3, 4, 5, 6], lastRunSlot: null },
+          local: { retentionDays: 14, keepMonthlyArchive: true, skipIfUnchanged: true, airbagEnabled: true },
+          nextcloud: {
+            enabled: true,
+            url: 'https://cloud.test',
+            remoteFolder: '/Backups/Budget',
+            username: 'yann',
+            hasAppPassword: true,
+            retentionDays: 30,
+            keepMonthlyArchive: true,
+            lastSyncStatus: 'synced',
+            lastSyncAt: '2026-11-28T03:00:00Z',
+            lastSyncError: null
+          },
+          mirror: { enabled: true, path: '/mnt/freebox/backups', lastStatus: 'unavailable', lastError: 'Non monté' }
+        },
+        nextScheduledRun: '2026-11-29 03:00',
+        mirrorAvailability: { enabled: true, available: false, path: '/mnt/freebox/backups', message: 'Dossier miroir non monté' }
+      });
+
+      const listSnapshotsSpy = vi.spyOn(apiClient.maintenance, 'listSnapshots').mockResolvedValue({
+        snapshots: [
+          {
+            fileName: 'budget_auto_2026-11-28_03-00-00.db',
+            relativePath: 'auto/budget_auto_2026-11-28_03-00-00.db',
+            type: 'auto',
+            label: 'Sauvegarde auto (2026-11-28 03h00)',
+            sizeBytes: 245760,
+            sizeFormatted: '240 Ko',
+            createdAt: '2026-11-28T02:00:00.000Z',
+            createdFormatted: '28/11/2026 à 03:00:00',
+            integrityStatus: 'ok',
+            transactionCount: 512,
+            nextcloudStatus: 'synced',
+            mirrorStatus: 'disabled',
+            pinned: false
+          }
+        ]
+      });
+
+      const pinSpy = vi.spyOn(apiClient.maintenance, 'pinSnapshot').mockResolvedValue({
+        success: true,
+        relativePath: 'auto/budget_auto_2026-11-28_03-00-00.db',
+        pinned: true
+      });
+
+      const runNowSpy = vi.spyOn(apiClient.maintenance, 'runBackupNow').mockResolvedValue({
+        success: true,
+        localOk: true,
+        snapshot: {
+          fileName: 'budget_backup_2026-11-28_16-25-00.db',
+          relativePath: 'budget_backup_2026-11-28_16-25-00.db',
+          type: 'manual',
+          label: 'Instantané manuel',
+          sizeBytes: 250000,
+          sizeFormatted: '244 Ko',
+          createdAt: '2026-11-28T15:25:00.000Z',
+          createdFormatted: '28/11/2026 à 16:25:00',
+          integrityStatus: 'ok',
+          transactionCount: 512,
+          nextcloudStatus: 'synced',
+          pinned: false
+        },
+        mirrorResult: { status: 'unavailable', message: 'Dossier miroir non monté' },
+        nextcloudResult: { status: 'synced' },
+        prunedLocalCount: 0,
+        warnings: ['Miroir externe : Dossier miroir non monté']
+      });
+
+      vi.spyOn(apiClient.maintenance, 'saveBackupConfig').mockResolvedValue({
+        success: true,
+        config: (await getConfigSpy.mock.results[0]?.value)?.config
+      } as any);
+
+      render(<Settings />);
+
+      const backupBtns = screen.getAllByRole('button', { name: /Sauvegardes & Restauration/i });
+      const navBtn = backupBtns.find(b => b.classList.contains('btn-outline')) || backupBtns[0];
+      await act(async () => {
+        fireEvent.click(navBtn);
+      });
+
+      expect(getConfigSpy).toHaveBeenCalled();
+      expect(listSnapshotsSpy).toHaveBeenCalled();
+      expect(screen.getByText(/Sauvegardes Pro \(SSD Proxmox, Nextcloud 2FA & Miroir\)/i)).toBeDefined();
+      expect(screen.getByText(/2026-11-29 03:00/)).toBeDefined();
+      expect(screen.getByLabelText(/Mot de passe d’application/i)).toBeDefined();
+      expect(screen.getByText(/Nextcloud → Paramètres → Sécurité/i)).toBeDefined();
+      expect(screen.getByText('✅ Sain')).toBeDefined();
+      expect(screen.getByText('512')).toBeDefined();
+      expect(screen.getByText('☁️ Synchronisé')).toBeDefined();
+
+      // Cliquer sur épingle 📌
+      const pinBtn = screen.getByRole('button', { name: /Épingler budget_auto_2026-11-28_03-00-00\.db/i });
+      await act(async () => {
+        fireEvent.click(pinBtn);
+      });
+      expect(pinSpy).toHaveBeenCalledWith('auto/budget_auto_2026-11-28_03-00-00.db', true);
+
+      // Cliquer sur Sauvegarder maintenant
+      const runNowBtn = screen.getByRole('button', { name: /Sauvegarder maintenant/i });
+      await act(async () => {
+        fireEvent.click(runNowBtn);
+      });
+      expect(runNowSpy).toHaveBeenCalledTimes(1);
+    });
+  });
 });

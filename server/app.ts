@@ -61,6 +61,20 @@ import {
   clearTechnicalLogs, 
   getLogFilePath 
 } from './services/loggerService.ts';
+import {
+  getSanitizedBackupConfig,
+  getBackupConfig,
+  saveBackupConfig,
+  computeNextScheduledRun,
+  checkMirrorAvailability,
+  testNextcloudConnection,
+  runBackupCycle,
+  pinServerSnapshot,
+  reloadBackupScheduler,
+  triggerAirbagBackupIfEnabled,
+  verifySqliteBackupFile,
+  upsertSnapshotMetadata
+} from './services/backupManagerService.ts';
 
 export function createServer(db: DatabaseSync, staticDir?: string) {
   // Verrou et drainage pour les opérations critiques de restauration
@@ -734,6 +748,7 @@ export function createServer(db: DatabaseSync, staticDir?: string) {
         try {
           const body = await readBody();
           const plans = Array.isArray(body?.plans) ? body.plans : [];
+          await triggerAirbagBackupIfEnabled(db, 'pre_healer');
           const result = applyHealerPlan(db, plans, body?.referenceMonth);
           return sendJson(200, result);
         } catch (err: any) {
@@ -863,6 +878,7 @@ export function createServer(db: DatabaseSync, staticDir?: string) {
           writeTechnicalLog('INFO', 'Tentative de restauration directe d\'un fichier SQLite (.db)');
           
           await drainActiveDbRequests();
+          await triggerAirbagBackupIfEnabled(db, 'pre_restore');
 
           const result = restoreSqliteDbFile(db, tempUploadPath);
           try { fs.unlinkSync(tempUploadPath); } catch {}
@@ -880,17 +896,92 @@ export function createServer(db: DatabaseSync, staticDir?: string) {
       // Liste des instantanés de sauvegarde SQLite stockés sur le serveur
       if (pathname === '/api/maintenance/backups/list' && req.method === 'GET') {
         try {
-          const snapshots = listServerSnapshots();
+          const snapshots = listServerSnapshots(db);
           return sendJson(200, { snapshots });
         } catch (err: any) {
           return sendJson(500, { error: err.message });
         }
       }
 
+      // Configuration Sauvegardes Pro (GET / POST avec rechargement instantané du planificateur)
+      if (pathname === '/api/maintenance/backups/config') {
+        if (req.method === 'GET') {
+          try {
+            const rawCfg = getBackupConfig(db);
+            const config = getSanitizedBackupConfig(db);
+            return sendJson(200, {
+              config,
+              nextScheduledRun: computeNextScheduledRun(rawCfg.schedule),
+              mirrorAvailability: checkMirrorAvailability(rawCfg.mirror)
+            });
+          } catch (err: any) {
+            return sendJson(500, { error: err.message });
+          }
+        }
+        if (req.method === 'POST') {
+          try {
+            const body = await readBody();
+            const config = saveBackupConfig(db, body);
+            reloadBackupScheduler(db);
+            const rawCfg = getBackupConfig(db);
+            writeTechnicalLog('INFO', 'Configuration Sauvegardes Pro mise à jour et planificateur rechargé à chaud.');
+            return sendJson(200, {
+              success: true,
+              config,
+              nextScheduledRun: computeNextScheduledRun(rawCfg.schedule),
+              mirrorAvailability: checkMirrorAvailability(rawCfg.mirror)
+            });
+          } catch (err: any) {
+            return sendJson(400, { error: err.message });
+          }
+        }
+      }
+
+      // Test de connexion WebDAV Nextcloud (PROPFIND / MKCOL récursif)
+      if (pathname === '/api/maintenance/backups/test-nextcloud' && req.method === 'POST') {
+        try {
+          const body = await readBody();
+          const result = await testNextcloudConnection(db, body);
+          return sendJson(result.success ? 200 : 400, result);
+        } catch (err: any) {
+          return sendJson(500, { success: false, message: err.message });
+        }
+      }
+
+      // Exécution immédiate manuelle d'un cycle Sauvegardes Pro (SSD local + destinations actives)
+      if (pathname === '/api/maintenance/backups/run-now' && req.method === 'POST') {
+        try {
+          const result = await runBackupCycle(db, { trigger: 'manual', force: true });
+          const rawCfg = getBackupConfig(db);
+          return sendJson(result.localOk ? 200 : 500, {
+            ...result,
+            config: getSanitizedBackupConfig(db),
+            nextScheduledRun: computeNextScheduledRun(rawCfg.schedule),
+            mirrorAvailability: checkMirrorAvailability(rawCfg.mirror)
+          });
+        } catch (err: any) {
+          return sendJson(500, { success: false, error: err.message });
+        }
+      }
+
+      // Épingler / désépingler (📌) un instantané contre la purge automatique
+      if (pathname === '/api/maintenance/backups/pin' && (req.method === 'PATCH' || req.method === 'POST')) {
+        try {
+          const body = await readBody();
+          if (!body?.relativePath) {
+            return sendJson(400, { error: 'relativePath requis.' });
+          }
+          const result = pinServerSnapshot(db, String(body.relativePath), Boolean(body.pinned));
+          return sendJson(200, result);
+        } catch (err: any) {
+          return sendJson(400, { error: err.message });
+        }
+      }
+
       // Purge de l'ensemble des sauvegardes stockées sur le serveur
       if ((pathname === '/api/maintenance/backups' || pathname === '/api/maintenance/backups/purge') && req.method === 'DELETE') {
         try {
-          const result = purgeServerBackups();
+          const result = purgeServerBackups(db);
           writeTechnicalLog('INFO', `Purge des sauvegardes serveur : ${result.deletedCount} fichier(s) supprimé(s).`);
           return sendJson(200, result);
         } catch (err: any) {
@@ -916,6 +1007,7 @@ export function createServer(db: DatabaseSync, staticDir?: string) {
           writeTechnicalLog('INFO', `Restauration directe de l'instantané serveur : ${body.fileName}`);
           
           await drainActiveDbRequests();
+          await triggerAirbagBackupIfEnabled(db, 'pre_restore');
 
           const result = restoreServerSnapshot(db, body.fileName);
           writeTechnicalLog('INFO', `Instantané ${body.fileName} restauré avec succès.`);
@@ -978,11 +1070,31 @@ export function createServer(db: DatabaseSync, staticDir?: string) {
           const backupFilePath = path.join(backupDir, backupFileName);
 
           db.exec(`VACUUM INTO '${backupFilePath.replace(/\\/g, '/')}'`);
+          const check = verifySqliteBackupFile(backupFilePath);
+          upsertSnapshotMetadata(db, {
+            relativePath: backupFileName,
+            fileName: backupFileName,
+            type: 'manual',
+            createdAt: new Date().toISOString(),
+            sizeBytes: check.sizeBytes,
+            sha256: check.sha256,
+            dbFingerprint: null,
+            integrityStatus: check.integrityStatus,
+            integrityDetails: check.integrityDetails,
+            transactionCount: check.transactionCount,
+            nextcloudStatus: 'disabled',
+            nextcloudError: null,
+            nextcloudRemotePath: null,
+            mirrorStatus: 'disabled',
+            mirrorError: null,
+            pinned: false
+          });
           return sendJson(200, {
             success: true,
             fileName: backupFileName,
             filePath: backupFilePath,
-            timestamp: new Date().toISOString()
+            timestamp: new Date().toISOString(),
+            integrityStatus: check.integrityStatus
           });
         } catch (err: any) {
           return sendJson(500, { error: `Erreur lors de la création du snapshot : ${err.message}` });

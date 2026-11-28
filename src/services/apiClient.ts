@@ -32,6 +32,87 @@ export function getApiBaseUrl(): string {
 
 export type AnomalySeverity = 'info' | 'warning' | 'critical' | 'blocker';
 
+export interface BackupConfigDto {
+  schedule: {
+    enabled: boolean;
+    times: string[];
+    daysOfWeek: number[];
+    lastRunSlot?: string | null;
+  };
+  local: {
+    retentionDays: number;
+    keepMonthlyArchive: boolean;
+    skipIfUnchanged: boolean;
+    airbagEnabled: boolean;
+  };
+  nextcloud: {
+    enabled: boolean;
+    url: string;
+    remoteFolder: string;
+    username: string;
+    hasAppPassword: boolean;
+    appPassword?: string;
+    clearAppPassword?: boolean;
+    retentionDays: number;
+    keepMonthlyArchive: boolean;
+    lastSyncStatus?: 'synced' | 'failed' | 'disabled' | null;
+    lastSyncAt?: string | null;
+    lastSyncError?: string | null;
+  };
+  mirror: {
+    enabled: boolean;
+    path: string;
+    lastStatus?: 'synced' | 'unavailable' | 'failed' | 'disabled' | null;
+    lastSyncAt?: string | null;
+    lastError?: string | null;
+  };
+}
+
+export interface BackupSnapshotDto {
+  fileName: string;
+  relativePath: string;
+  type: 'auto' | 'safety' | 'manual' | 'airbag';
+  label: string;
+  sizeBytes: number;
+  sizeFormatted: string;
+  createdAt: string;
+  createdFormatted: string;
+  integrityStatus?: 'ok' | 'error' | 'unknown';
+  integrityDetails?: string | null;
+  transactionCount?: number | null;
+  nextcloudStatus?: 'synced' | 'failed' | 'disabled' | 'pending';
+  nextcloudError?: string | null;
+  mirrorStatus?: 'synced' | 'unavailable' | 'failed' | 'disabled';
+  mirrorError?: string | null;
+  pinned?: boolean;
+}
+
+export interface BackupConfigResponseDto {
+  config: BackupConfigDto;
+  nextScheduledRun: string | null;
+  mirrorAvailability: {
+    enabled: boolean;
+    available: boolean;
+    path: string;
+    message: string;
+  };
+}
+
+export interface BackupRunNowResultDto {
+  success: boolean;
+  skipped?: boolean;
+  reason?: string;
+  localOk: boolean;
+  snapshot?: BackupSnapshotDto;
+  mirrorResult: { status: string; message?: string };
+  nextcloudResult: { status: string; message?: string };
+  prunedLocalCount: number;
+  warnings: string[];
+  config?: BackupConfigDto;
+  nextScheduledRun?: string | null;
+  mirrorAvailability?: { enabled: boolean; available: boolean; path: string; message: string };
+}
+
 export interface DoctorAnomaly {
   id: string;
   name: string;
@@ -539,17 +620,38 @@ export const apiClient = {
       return `${baseUrl}/api/maintenance/logs/download${token ? `?token=${encodeURIComponent(token)}` : ''}`;
     },
     listSnapshots: () => request<{
-      snapshots: Array<{
-        fileName: string;
-        relativePath: string;
-        type: 'auto' | 'safety' | 'manual';
-        label: string;
-        sizeBytes: number;
-        sizeFormatted: string;
-        createdAt: string;
-        createdFormatted: string;
-      }>;
+      snapshots: BackupSnapshotDto[];
     }>('/api/maintenance/backups/list'),
+    getBackupConfig: () => request<BackupConfigResponseDto>('/api/maintenance/backups/config'),
+    saveBackupConfig: (config: Partial<BackupConfigDto>) => request<BackupConfigResponseDto & { success: boolean }>(
+      '/api/maintenance/backups/config',
+      {
+        method: 'POST',
+        body: JSON.stringify(config)
+      }
+    ),
+    testNextcloudConnection: (override?: {
+      url?: string;
+      remoteFolder?: string;
+      username?: string;
+      appPassword?: string;
+    }) => request<{ success: boolean; statusCode?: number; resolvedUrl?: string; message: string }>(
+      '/api/maintenance/backups/test-nextcloud',
+      {
+        method: 'POST',
+        body: JSON.stringify(override || {})
+      }
+    ),
+    runBackupNow: () => request<BackupRunNowResultDto>('/api/maintenance/backups/run-now', {
+      method: 'POST'
+    }),
+    pinSnapshot: (relativePath: string, pinned: boolean) => request<{ success: boolean; relativePath: string; pinned: boolean }>(
+      '/api/maintenance/backups/pin',
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ relativePath, pinned })
+      }
+    ),
     restoreSnapshot: (fileName: string) => request<{
       success: boolean;
       safetyBackupPath: string;
@@ -561,6 +663,7 @@ export const apiClient = {
     purgeBackups: () => request<{
       success: boolean;
       deletedCount: number;
+      skippedPinnedCount?: number;
       message: string;
     }>('/api/maintenance/backups', {
       method: 'DELETE'
