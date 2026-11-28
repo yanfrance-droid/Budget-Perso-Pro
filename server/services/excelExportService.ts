@@ -3,7 +3,7 @@ import ExcelJS from 'exceljs';
 import { getAllAccounts } from './accountService.ts';
 import { getAllCategories } from './categoryService.ts';
 import { getTransactions } from './transactionService.ts';
-import { getAllLoans } from './loanService.ts';
+import { getAllLoans, estimateLoanPayoff } from './loanService.ts';
 import { getAllRecurrenceTemplates } from './recurrenceService.ts';
 import { getAllIncomePayers } from './incomePayerService.ts';
 import {
@@ -556,7 +556,7 @@ export async function generateFullExportExcelWorkbook(
   const wsDash = workbook.addWorksheet('Tableau de bord');
   wsDash.views = [{ state: 'frozen', ySplit: 2 }];
 
-  wsDash.mergeCells('A1:G1');
+  wsDash.mergeCells('A1:D1');
   const tDash = wsDash.getCell('A1');
   tDash.value = 'BUDGET PERSO PRO — TABLEAU DE BORD GÉNÉRAL';
   tDash.font = { name: 'Calibri', size: 14, bold: true, color: { argb: 'FFFFFFFF' } };
@@ -564,7 +564,7 @@ export async function generateFullExportExcelWorkbook(
   tDash.alignment = { vertical: 'middle', horizontal: 'center' };
   wsDash.getRow(1).height = 36;
 
-  wsDash.mergeCells('A2:G2');
+  wsDash.mergeCells('A2:D2');
   const sDash = wsDash.getCell('A2');
   const periodSubtitle = hasPeriodFilter
     ? `Période sélectionnée : du ${options.startDate || 'Origine'} au ${options.endDate || 'Fin'} — Situation au ${new Date().toLocaleDateString('fr-FR')}`
@@ -578,7 +578,11 @@ export async function generateFullExportExcelWorkbook(
   // Calculs d'indicateurs globaux
   const activeAccounts = accounts.filter(a => !a.isClosed);
   const closedAccounts = accounts.filter(a => a.isClosed);
-  const totalInitialBalanceActive = activeAccounts.reduce((sum, a) => sum + (Number(a.initialBalance) || 0), 0);
+  const activeSavingsAccounts = activeAccounts.filter(a => a.type === 'savings');
+  const totalCurrentSavingsActive = activeSavingsAccounts.reduce(
+    (sum, sa) => sum + calculateAccountRealBalance(sa, transactions),
+    0
+  );
 
   wsDash.getCell('A4').value = '1. INDICATEURS CLÉS DU BUDGET & PATRIMOINE';
   wsDash.getCell('A4').font = { name: 'Calibri', size: 12, bold: true, color: { argb: COLOR_PRIMARY } };
@@ -614,7 +618,7 @@ export async function generateFullExportExcelWorkbook(
   const dashKPIs: Array<[string, number | string, string, string]> = [
     ['Comptes bancaires actifs', activeAccounts.length, FMT_INTEGER, 'Comptes ouverts disponibles'],
     ['Comptes clôturés', closedAccounts.length, FMT_INTEGER, 'Comptes fermés ou archivés'],
-    ['Total des soldes initiaux (comptes actifs)', totalInitialBalanceActive, FMT_CURRENCY, 'Somme des soldes de départ (hors flux)'],
+    ['Patrimoine épargne actuel (livrets actifs)', totalCurrentSavingsActive, FMT_CURRENCY, 'Somme des soldes réels actuels des livrets ouverts'],
     ['Capital restant dû des crédits en cours', totalRemainingCapital, FMT_CURRENCY, `${activeLoans.length} emprunt(s) actif(s) non archivé(s)`],
     ['Engagements mensuels de prêt', totalMonthlyPayments, FMT_CURRENCY, 'Mensualités actives non suspendues'],
     ['Taux d’endettement', debtRatioValue, debtRatioFmt, debtRatioNote]
@@ -648,16 +652,17 @@ export async function generateFullExportExcelWorkbook(
   });
 
   const sumActive = (txs: any[]) => txs.filter(t => t.status !== 'disabled').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const countActive = (txs: any[]) => txs.filter(t => t.status !== 'disabled').length;
 
   const rubriquesSummary = [
-    ['Revenus', txIncome.length, sumActive(txIncome), 'Salaires, aides et recettes actives'],
-    ['Charges fixes', txFixed.length, sumActive(txFixed), 'Loyers, abonnements, assurances actifs'],
-    ['Charges variables', txVariable.length, sumActive(txVariable), 'Factures d\'énergie, eau, charges périodiques actives'],
-    ['Dépenses', txDaily.length, sumActive(txDaily), 'Courses, carburant, loisirs, dépenses courantes actives'],
-    ['Santé (Dépenses de soins)', txHealthExpenses.length, sumActive(txHealthExpenses), 'Dépenses médicales actives'],
-    ['Santé (Remboursements reçus/attendus)', txHealthReimbursements.length, sumActive(txHealthReimbursements), 'Remboursements sécurité sociale et mutuelle'],
-    ['Crédits', loans.length, effectiveTotalLoanPayments, 'Mensualités d\'emprunts actives'],
-    ['Épargne (Versements vers livrets)', savingsDeposits.length, totalSavingsDeposits, 'Alimentations nettes de l\'épargne']
+    ['Revenus', countActive(txIncome), sumActive(txIncome), 'Salaires, aides et recettes actives'],
+    ['Charges fixes', countActive(txFixed), sumActive(txFixed), 'Loyers, abonnements, assurances actifs'],
+    ['Charges variables', countActive(txVariable), sumActive(txVariable), 'Factures d\'énergie, eau, charges périodiques actives'],
+    ['Dépenses', countActive(txDaily), sumActive(txDaily), 'Courses, carburant, loisirs, dépenses courantes actives'],
+    ['Santé (Dépenses de soins)', countActive(txHealthExpenses), sumActive(txHealthExpenses), 'Dépenses médicales actives'],
+    ['Santé (Remboursements reçus/attendus)', countActive(txHealthReimbursements), sumActive(txHealthReimbursements), 'Remboursements sécurité sociale et mutuelle'],
+    ['Crédits', activeLoans.length, effectiveTotalLoanPayments, 'Mensualités d\'emprunts actives'],
+    ['Épargne (Versements vers livrets)', countActive(savingsDeposits), totalSavingsDeposits, 'Alimentations nettes de l\'épargne']
   ];
 
   dashRow++;
@@ -882,7 +887,7 @@ export async function generateFullExportExcelWorkbook(
   const wsAnalysis = workbook.addWorksheet('Analyse des dépenses');
   wsAnalysis.views = [{ state: 'frozen', ySplit: 2 }];
 
-  wsAnalysis.mergeCells('A1:G1');
+  wsAnalysis.mergeCells('A1:E1');
   const tAn = wsAnalysis.getCell('A1');
   tAn.value = 'ANALYSE TRANSVERSALE DES DÉPENSES & CHARGES DU FOYER';
   tAn.font = { name: 'Calibri', size: 14, bold: true, color: { argb: 'FFFFFFFF' } };
@@ -890,7 +895,7 @@ export async function generateFullExportExcelWorkbook(
   tAn.alignment = { vertical: 'middle', horizontal: 'center' };
   wsAnalysis.getRow(1).height = 36;
 
-  wsAnalysis.mergeCells('A2:G2');
+  wsAnalysis.mergeCells('A2:E2');
   const sAn = wsAnalysis.getCell('A2');
   sAn.value = 'Consolidation exhaustive : charges fixes, charges variables, dépenses courantes, santé, crédits et flux vers l\'épargne';
   sAn.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF475569' } };
@@ -1312,16 +1317,26 @@ export async function generateFullExportExcelWorkbook(
     { header: 'Statut du prêt', key: 'loanStatus' },
     { header: 'Capital initial emprunté (€)', key: 'initialAmount' },
     { header: 'Capital restant dû (€)', key: 'remainingCapital' },
+    { header: 'Avancement (%)', key: 'progressRatio' },
     { header: 'Mensualité totale (€)', key: 'monthlyPayment' },
     { header: 'Taux annuel (%)', key: 'interestRate' },
     { header: 'Part assurance (€)', key: 'insurancePart' },
-    { header: 'Mois début', key: 'startDate' },
-    { header: 'Mois fin', key: 'endDate' },
+    { header: 'Date début', key: 'startDate' },
+    { header: 'Date fin', key: 'endDate' },
+    { header: 'Échéances payées', key: 'paidInstallments' },
     { header: 'Durée (mois)', key: 'durationMonths' },
+    { header: 'Échéances restantes', key: 'remainingInstallments' },
+    { header: 'Facture réelle restante (€)', key: 'remainingTotalCost' },
     { header: 'Compte prélevé', key: 'accountName' },
     { header: 'Jour prélèvement', key: 'debitDay' },
     { header: 'Notes', key: 'notes' }
   ];
+
+  const allClearedLoanPayments = transactions.filter(t => t.type === 'loan_payment' && t.status === 'cleared');
+  const currentMonthStr = (() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  })();
 
   let lIdx = 2;
   for (const l of loans) {
@@ -1331,28 +1346,80 @@ export async function generateFullExportExcelWorkbook(
       rateRatio = Number(l.interestRate) / 100;
     }
 
+    const initialAmt = Number(l.initialAmount) || 0;
+    const remCap = Number(l.remainingCapital) || 0;
+    const monthlyPay = Number(l.monthlyPayment) || 0;
+    const duration = Number(l.durationMonths) || 0;
+
     let loanStatusLabel = 'En cours';
     if (l.isArchived) {
       loanStatusLabel = 'Archivé';
-    } else if (Number(l.remainingCapital) <= 0) {
+    } else if (remCap <= 0) {
       loanStatusLabel = 'Soldé';
     } else if (l.isPaused) {
       loanStatusLabel = 'Suspendu';
     }
+
+    const progressRatio = initialAmt > 0
+      ? Math.max(0, Math.min(1, (initialAmt - remCap) / initialAmt))
+      : 0;
+
+    // Comptage strict sur l'ensemble complet des transactions cleared (jamais filtrées par période)
+    const appClearedForLoan = allClearedLoanPayments.filter(t => t.linkedId === l.id);
+    const prepaid = Number(l.prepaidInstallments) || 0;
+    const adjustment = Number(l.monthsAdjustment) || 0;
+    let paidInstallments = appClearedForLoan.length + prepaid + adjustment;
+    if (paidInstallments < 0) paidInstallments = 0;
+    if (duration > 0 && paidInstallments > duration) paidInstallments = duration;
+
+    const isSettledOrArchived = Boolean(l.isArchived) || remCap <= 0;
+    const isCurrentMonthCleared = appClearedForLoan.some(t => t.date && t.date.startsWith(currentMonthStr));
+    const simStartMonth = isCurrentMonthCleared
+      ? (() => {
+          const [y, m] = currentMonthStr.split('-').map(Number);
+          const nextM = m === 12 ? 1 : m + 1;
+          const nextY = m === 12 ? y + 1 : y;
+          return `${nextY}-${String(nextM).padStart(2, '0')}`;
+        })()
+      : currentMonthStr;
+
+    const payoff = (!isSettledOrArchived && monthlyPay > 0)
+      ? estimateLoanPayoff({
+          remainingCapital: remCap,
+          monthlyPayment: monthlyPay,
+          interestRate: Number(l.interestRate) || 0,
+          insurancePart: Number(l.insurancePart) || 0,
+          startMonth: simStartMonth
+        })
+      : null;
+
+    const remainingInstallments = isSettledOrArchived
+      ? 0
+      : duration > 0
+        ? Math.max(0, duration - paidInstallments)
+        : (payoff?.possible ? (payoff.monthsRemaining ?? 0) : null);
+
+    const remainingTotalCost = isSettledOrArchived
+      ? 0
+      : (payoff?.possible ? (payoff.totalCost ?? remCap) : remCap);
 
     const row = wsLoans.addRow({
       name: l.name,
       lender: l.lender,
       loanTypeLabel: LOAN_TYPE_LABELS[l.loanType || 'consumer'] || l.loanType,
       loanStatus: loanStatusLabel,
-      initialAmount: Number(l.initialAmount) || 0,
-      remainingCapital: Number(l.remainingCapital) || 0,
-      monthlyPayment: Number(l.monthlyPayment) || 0,
+      initialAmount: initialAmt,
+      remainingCapital: remCap,
+      progressRatio,
+      monthlyPayment: monthlyPay,
       interestRate: rateRatio,
       insurancePart: Number(l.insurancePart) || 0,
       startDate: l.startDate || '',
       endDate: l.endDate || '',
+      paidInstallments,
       durationMonths: l.durationMonths,
+      remainingInstallments,
+      remainingTotalCost,
       accountName: acc ? acc.name : '',
       debitDay: l.debitDay ?? null,
       notes: l.notes || ''
@@ -1367,6 +1434,8 @@ export async function generateFullExportExcelWorkbook(
     row.getCell('initialAmount').alignment = { horizontal: 'center', vertical: 'middle' };
     row.getCell('remainingCapital').numFmt = FMT_CURRENCY;
     row.getCell('remainingCapital').alignment = { horizontal: 'center', vertical: 'middle' };
+    row.getCell('progressRatio').numFmt = FMT_PERCENT_ONE;
+    row.getCell('progressRatio').alignment = { horizontal: 'center', vertical: 'middle' };
     row.getCell('monthlyPayment').numFmt = FMT_CURRENCY;
     row.getCell('monthlyPayment').alignment = { horizontal: 'center', vertical: 'middle' };
     if (rateRatio !== null) {
@@ -1375,25 +1444,40 @@ export async function generateFullExportExcelWorkbook(
     }
     row.getCell('insurancePart').numFmt = FMT_CURRENCY;
     row.getCell('insurancePart').alignment = { horizontal: 'center', vertical: 'middle' };
+    row.getCell('paidInstallments').numFmt = FMT_INTEGER;
+    row.getCell('paidInstallments').alignment = { horizontal: 'center', vertical: 'middle' };
+    row.getCell('durationMonths').numFmt = FMT_INTEGER;
+    row.getCell('durationMonths').alignment = { horizontal: 'center', vertical: 'middle' };
+    if (remainingInstallments !== null) {
+      row.getCell('remainingInstallments').numFmt = FMT_INTEGER;
+      row.getCell('remainingInstallments').alignment = { horizontal: 'center', vertical: 'middle' };
+    }
+    row.getCell('remainingTotalCost').numFmt = FMT_CURRENCY;
+    row.getCell('remainingTotalCost').alignment = { horizontal: 'center', vertical: 'middle' };
 
     row.eachCell({ includeEmpty: true }, c => { c.border = CELL_BORDER; });
     lIdx++;
   }
 
   if (loans.length > 0) {
+    const lastLoanDataRow = lIdx - 1;
     const totRow = wsLoans.addRow({
       name: 'TOTAL DES CRÉDITS ENREGISTRÉS',
       lender: '',
       loanTypeLabel: '',
       loanStatus: '',
-      initialAmount: { formula: `SUM(E2:E${lIdx - 1})` },
-      remainingCapital: { formula: `SUM(F2:F${lIdx - 1})` },
-      monthlyPayment: { formula: `SUM(G2:G${lIdx - 1})` },
+      initialAmount: { formula: `SUM(E2:E${lastLoanDataRow})` },
+      remainingCapital: { formula: `SUM(F2:F${lastLoanDataRow})` },
+      progressRatio: null,
+      monthlyPayment: { formula: `SUMIF(D2:D${lastLoanDataRow}, "En cours", H2:H${lastLoanDataRow})` },
       interestRate: null,
-      insurancePart: { formula: `SUM(I2:I${lIdx - 1})` },
+      insurancePart: { formula: `SUMIF(D2:D${lastLoanDataRow}, "En cours", J2:J${lastLoanDataRow})` },
       startDate: '',
       endDate: '',
+      paidInstallments: null,
       durationMonths: null,
+      remainingInstallments: null,
+      remainingTotalCost: { formula: `SUM(P2:P${lastLoanDataRow})` },
       accountName: '',
       debitDay: null,
       notes: ''
@@ -1411,11 +1495,15 @@ export async function generateFullExportExcelWorkbook(
     totRow.getCell('remainingCapital').alignment = { horizontal: 'center', vertical: 'middle' };
     totRow.getCell('monthlyPayment').numFmt = FMT_CURRENCY;
     totRow.getCell('monthlyPayment').alignment = { horizontal: 'center', vertical: 'middle' };
+    totRow.getCell('insurancePart').numFmt = FMT_CURRENCY;
+    totRow.getCell('insurancePart').alignment = { horizontal: 'center', vertical: 'middle' };
+    totRow.getCell('remainingTotalCost').numFmt = FMT_CURRENCY;
+    totRow.getCell('remainingTotalCost').alignment = { horizontal: 'center', vertical: 'middle' };
   }
 
   applyHeaderRowStyle(wsLoans, 1);
   const lFilterEndRow = lIdx > 2 ? lIdx - 1 : 1;
-  wsLoans.autoFilter = { from: 'A1', to: `O${lFilterEndRow}` };
+  wsLoans.autoFilter = { from: 'A1', to: `S${lFilterEndRow}` };
 
   // =========================================================================
   // ONGLET 10 : Épargne (Séparation stricte Versements vs Retraits)
@@ -1509,7 +1597,7 @@ export async function generateFullExportExcelWorkbook(
       '',
       '',
       { formula: `SUM(D${firstSavRow}:D${lastSavRow})` },
-      { formula: `SUM(E${firstSavRow}:E${lastSavRow})` },
+      { formula: `SUMIF(C${firstSavRow}:C${lastSavRow}, "Actif", E${firstSavRow}:E${lastSavRow})` },
       null,
       { formula: `SUM(G${firstSavRow}:G${lastSavRow})` },
       { formula: `SUM(H${firstSavRow}:H${lastSavRow})` }
@@ -1532,8 +1620,9 @@ export async function generateFullExportExcelWorkbook(
   }
 
   // 2. Zone de synthèse complète des flux d'épargne sur la période
-  const totalCurrentBalance = savingsAccounts.reduce((sum, sa) => sum + calculateAccountRealBalance(sa, transactions), 0);
-  const totalTargets = savingsAccounts.reduce((sum, sa) => sum + (sa.targetAmount !== undefined && sa.targetAmount !== null ? Number(sa.targetAmount) : 0), 0);
+  const activeSavAccountsOnly = savingsAccounts.filter(sa => !sa.isClosed);
+  const totalCurrentBalance = activeSavAccountsOnly.reduce((sum, sa) => sum + calculateAccountRealBalance(sa, transactions), 0);
+  const totalTargets = activeSavAccountsOnly.reduce((sum, sa) => sum + (sa.targetAmount !== undefined && sa.targetAmount !== null ? Number(sa.targetAmount) : 0), 0);
   const globalGap = totalCurrentBalance - totalTargets;
 
   savRow += 2;
@@ -1549,10 +1638,14 @@ export async function generateFullExportExcelWorkbook(
     c.alignment = { vertical: 'middle', horizontal: 'center' };
   });
 
-  const savingsKPIs: Array<[string, number, string]> = [
+  const savingsKPIs: Array<[string, number | string, string]> = [
     ['Total des soldes actuels des comptes d\'épargne', totalCurrentBalance, 'Situation réelle consolidée à date'],
     ['Total des objectifs d\'épargne renseignés', totalTargets, 'Somme des cibles patrimoniales définies'],
-    ['Écart entre total des soldes actuels et objectifs', globalGap, 'Avance (+) ou effort restant (-) sur les objectifs'],
+    [
+      'Écart entre total des soldes actuels et objectifs',
+      totalTargets > 0 ? globalGap : 'Aucun objectif',
+      'Avance (+) ou effort restant (-) sur les objectifs'
+    ],
     ['Total des versements / alimentations d\'épargne', totalSavingsDeposits, 'Flux entrants depuis le compte courant vers les livrets sur la période'],
     ['Total des retraits d\'épargne', totalSavingsWithdrawals, 'Flux sortants depuis les livrets vers le compte courant sur la période'],
     ['Solde net des flux d\'épargne sur la période', netSavingsFlow, 'Effort net d\'épargne réalisé sur la période (Versements - Retraits)']
@@ -1564,7 +1657,7 @@ export async function generateFullExportExcelWorkbook(
     row.values = [kpiName, kpiVal, kpiDesc];
     row.height = 20;
     row.getCell(1).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-    row.getCell(2).numFmt = FMT_CURRENCY;
+    row.getCell(2).numFmt = typeof kpiVal === 'number' ? FMT_CURRENCY : FMT_TEXT;
     row.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
     row.getCell(2).font = { bold: true };
     row.getCell(3).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };

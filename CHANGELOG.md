@@ -6,6 +6,17 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ---
 
+## [1.9.1] - 2026-11-28
+
+### Changed / Fixed
+- **Pack Compact Export Excel (`.xlsx`) — `server/services/excelExportService.ts` & `server/services/excelExportService.test.ts` :**
+  - **Tableau de bord & alignement :** Remplacement de *Total des soldes initiaux (comptes actifs)* par **`Patrimoine épargne actuel (livrets actifs)`** (calculé via `calculateAccountRealBalance` sur les livrets ouverts), alignement strict des compteurs *Nombre d'éléments* sur les opérations actives (`status !== 'disabled'` et `!isArchived` pour les crédits), et recalage des bandeaux fusionnés sur `A1:D1` (`Tableau de bord`) et `A1:E1` (`Analyse des dépenses`).
+  - **Onglet Crédits (`A` à `S`, 19 colonnes) :** Renommage de *Mois début / Mois fin* en **`Date début` / `Date fin`**, ajout des 4 indicateurs essentiels (**`Avancement (%)`**, **`Échéances payées`** sur l'historique `cleared` complet hors filtre période + `prepaidInstallments` + `monthsAdjustment`, **`Échéances restantes`** juste à droite de *Durée (mois)*, et **`Facture réelle restante (€)`** issue de `estimateLoanPayoff().totalCost`, ramenées à `0` pour les prêts `Soldé` / `Archivé`), totaux `Mensualité totale (€)` et `Part assurance (€)` sécurisés via `=SUMIF(D2:D..., "En cours", ...)` pour LibreOffice Calc, et `autoFilter` étendu à `A1:S...` avec en-tête figé (`ySplit: 1`).
+  - **Onglet Épargne :** Sécurisation du total des soldes actuels via `=SUMIF(C5:C..., "Actif", E5:E...)` excluant tout livret clôturé, et affichage de **`Aucun objectif`** lorsque `totalTargets === 0` à la place d'un écart positif trompeur.
+  - **Validation QA :** Ajout du test dédié Pack Compact dans `server/services/excelExportService.test.ts` (72 suites Vitest, 698 tests au vert).
+
+---
+
 ## [1.9.0] - 2026-11-28
 
 ### Added

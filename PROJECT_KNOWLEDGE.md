@@ -1,8 +1,8 @@
 # Base de Connaissance Vivante — Personal Budget Pro (`PROJECT_KNOWLEDGE.md`)
 
 > **Document de référence absolu du projet**  
-> **Dernière mise à jour :** 2026-11-28 (Version 1.9.0 — Module Sauvegardes Pro : Planning local, SSD Proxmox, Nextcloud WebDAV 2FA & Miroir externe)  
-> **Statut QA :** 72 suites de tests Vitest, 697 tests au vert (100 % passants).
+> **Dernière mise à jour :** 2026-11-28 (Version 1.9.1 — Pack Compact Export Excel : Tableau de bord, Crédits et Épargne)  
+> **Statut QA :** 72 suites de tests Vitest, 698 tests au vert (100 % passants).
 
 ---
 
@@ -236,6 +236,12 @@ Placé à la racine du dépôt, ce script Bash interactif s'exécute avec les pr
 ---
 
 ## 7. Historique Récent des Versions Majeures
+
+- **v1.9.1 :** Pack Compact Export Excel (`.xlsx`) — Finition `Tableau de bord`, `Crédits` & `Épargne` (`server/services/excelExportService.ts`, `server/services/excelExportService.test.ts`) :
+  - *Tableau de bord & Analyse des dépenses :* Remplacement de la ligne `Total des soldes initiaux (comptes actifs)` par `Patrimoine épargne actuel (livrets actifs)` (`calculateAccountRealBalance`), filtrage des compteurs `Nombre d'éléments` sur `status !== 'disabled'` (et `!isArchived` pour `Crédits`), et alignement des fusions de titres (`A1:D1` et `A1:E1`).
+  - *Onglet Crédits (+4 colonnes compactes, `A1:S`) :* Renommage `Date début` / `Date fin`, ajout de `Avancement (%)`, `Échéances payées` (sur base `cleared` complète indépendante du filtre période + `prepaidInstallments` + `monthsAdjustment`), `Échéances restantes` immédiatement à droite de `Durée (mois)`, et `Facture réelle restante (€)` (`estimateLoanPayoff().totalCost`), sécurisés à `0` si `Soldé`/`Archivé`. Totaux `Mensualité totale (€)` et `Part assurance (€)` passés en `=SUMIF(D2:D..., "En cours", ...)` compatibles LibreOffice Calc.
+  - *Onglet Épargne :* Total des soldes actuels sécurisé via `=SUMIF(C5:C..., "Actif", E5:E...)` et libellé `Aucun objectif` lorsque `totalTargets === 0`.
+  - *Validation QA :* 72 suites de tests Vitest, 698 tests au vert (100 % passants).
 
 - **v1.9.0 :** Module **Sauvegardes Pro** — Planning flexible en heure locale, SSD Proxmox prioritaire, Nextcloud WebDAV 2FA & Miroir externe (`server/services/backupManagerService.ts`, `server/db.ts`, `server/app.ts`, `server/index.ts`, `server/services/maintenanceService.ts`, `src/components/settings/BackupProManager.tsx`, `src/pages/Settings.tsx`, `src/services/apiClient.ts`) :
   - *Configuration dynamique & table métadonnées (`backup_snapshots`, `app_settings`) :* Migration non destructive (`CREATE TABLE IF NOT EXISTS backup_snapshots`) et configuration persistée dans `app_settings` (`backup_pro_config`) sans redémarrage Docker requis lors d'un changement.
