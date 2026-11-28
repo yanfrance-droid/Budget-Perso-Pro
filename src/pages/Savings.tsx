@@ -1179,10 +1179,10 @@ export default function Savings() {
 
     return (
       <tr key={saving.id} style={{ opacity: saving.status === 'disabled' ? 0.5 : 1 }}>
-        <td>{saving.date}</td>
-        <td>{cat?.name || 'Épargne'}</td>
-        <td><strong>{saving.notes || saving.label || 'Virement épargne'}</strong></td>
-        <td>
+        <td className="mc-date">{saving.date}</td>
+        <td className="mc-meta">{cat?.name || 'Épargne'}</td>
+        <td className="mc-label"><strong>{saving.notes || saving.label || 'Virement épargne'}</strong></td>
+        <td className="mc-meta">
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem' }}>
             <span>{srcAccount?.name || 'Compte source'}</span>
             <ArrowRight size={14} color="var(--text-light)" />
@@ -1199,17 +1199,17 @@ export default function Savings() {
             </span>
           </div>
         </td>
-        <td style={{ color: amountColor, fontWeight: 'bold' }}>
+        <td className="mc-amount" style={{ color: amountColor, fontWeight: 'bold' }}>
           {signPrefix}{(Number(saving.amount) || 0).toLocaleString('fr-FR', {minimumFractionDigits: 2})} €
         </td>
-        <td>
+        <td className="mc-status">
           <StatusBadgeSelect
             status={saving.status}
             options={SAVINGS_STATUS_OPTIONS}
             onChange={newStatus => handleUpdateStatus(saving, newStatus)}
           />
         </td>
-        <td>
+        <td className="mc-meta">
           {isRecurringOcc ? (
             <span className="badge" style={{ backgroundColor: '#e0e7ff', color: '#3730a3', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
               <Repeat size={12} /> Jour {saving.recurrenceDay || '?'}
@@ -1219,7 +1219,7 @@ export default function Savings() {
             <span style={{ color: 'var(--text-light)', fontSize: '0.8rem' }}>Ponctuel</span>
           )}
         </td>
-        <td>
+        <td className="mc-actions">
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
             {!isCleared && saving.status !== 'disabled' && (
               <Button 
@@ -1558,7 +1558,7 @@ export default function Savings() {
             </span>
           </div>
           <div className="table-container" style={{ margin: 0, backgroundColor: '#ffffff', borderRadius: '0.375rem' }}>
-            <table className="table" style={{ margin: 0 }}>
+            <table className="table mobile-card-table" style={{ margin: 0 }}>
               <thead>
                 <tr>
                   <th>Date d'origine</th>
@@ -1577,10 +1577,10 @@ export default function Savings() {
                   const cat = categories?.find(c => c.id === saving.categoryId);
                   return (
                     <tr key={saving.id}>
-                      <td><strong>{saving.date}</strong></td>
-                      <td>{cat?.name || 'Épargne'}</td>
-                      <td><strong>{saving.notes || saving.label || 'Virement épargne'}</strong></td>
-                      <td>
+                      <td className="mc-date"><strong>{saving.date}</strong></td>
+                      <td className="mc-meta">{cat?.name || 'Épargne'}</td>
+                      <td className="mc-label"><strong>{saving.notes || saving.label || 'Virement épargne'}</strong></td>
+                      <td className="mc-meta">
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem' }}>
                           <span>{srcAcc?.name || 'Compte source'}</span>
                           <span>→</span>
@@ -1589,17 +1589,17 @@ export default function Savings() {
                           </span>
                         </div>
                       </td>
-                      <td style={{ fontWeight: 'bold' }}>
+                      <td className="mc-amount" style={{ fontWeight: 'bold' }}>
                         {(Number(saving.amount) || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} €
                       </td>
-                      <td>
+                      <td className="mc-status">
                         <StatusBadgeSelect
                           status={saving.status}
                           options={SAVINGS_STATUS_OPTIONS}
                           onChange={newStatus => handleUpdateStatus(saving, newStatus)}
                         />
                       </td>
-                      <td>
+                      <td className="mc-actions">
                         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                           <Button 
                             variant="icon" 
@@ -1639,7 +1639,7 @@ export default function Savings() {
         </div>
 
         <div className="table-container">
-          <table className="table">
+          <table className="table mobile-card-table">
             <thead>
               <tr>
                 <th>Date</th>
@@ -1678,7 +1678,7 @@ export default function Savings() {
         </div>
 
         <div className="table-container">
-          <table className="table">
+          <table className="table mobile-card-table">
             <thead>
               <tr>
                 <th>Date</th>
@@ -1717,7 +1717,7 @@ export default function Savings() {
         </div>
 
         <div className="table-container">
-          <table className="table">
+          <table className="table mobile-card-table">
             <thead>
               <tr>
                 <th>Date</th>
@@ -1757,7 +1757,7 @@ export default function Savings() {
           </div>
 
           <div className="table-container">
-            <table className="table">
+            <table className="table mobile-card-table">
               <thead>
                 <tr>
                   <th>Date</th>

@@ -6,6 +6,21 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ---
 
+## [1.10.0] - 2026-11-28
+
+### Added / Changed
+- **Expérience Mobile Pro « Pilotage au pouce » & PWA iOS (strictement isolée sous `768 px`, Sanctuaire Desktop PC intact) :**
+  - **Socle iOS / PWA & Zéro zoom Safari (`index.html`, `public/manifest.webmanifest`, `public/apple-touch-icon.png`, `public/icon-192.png`, `public/icon-512.png`, `src/index.css`, `src/components/settings/BackupProManager.tsx`) :** Ajout de `viewport-fit=cover`, des balises Apple PWA (`apple-mobile-web-app-capable`, `apple-mobile-web-app-status-bar-style="black-translucent"`, icône `180×180`), `100dvh`, `env(safe-area-inset-top/bottom)`, `font-size: 16px` forcé sur tous les champs sous `768 px`, `.table-search-box` fluide et grille `minmax(min(100%, 310px), 1fr)`.
+  - **Barre de navigation basse « Au pouce » (`src/components/ui/MobileBottomNav.tsx`, `src/hooks/useQuickAddListener.ts`, `src/App.tsx`) :** Barre fixe à 5 actions (`Accueil`, `Dépenses`, **FAB central `+`** ouvrant instantanément la modale d'ajout sur Dépenses / Charges fixes / Charges variables / Revenus ou redirigeant vers `/depenses-courantes?quickAdd=1`, `Fixes`, `Plus` ouvrant le tiroir `.sidebar`), totalement masquée au-dessus de `768 px`.
+  - **Modales en Bottom Sheet iOS clavier-proof (`src/index.css`) :** Tiroir partant du bas (`max-height: 92dvh`) avec `.modal-header` sticky en haut et `.modal-footer` (`Annuler` / `Enregistrer`) sticky en bas au-dessus du clavier virtuel.
+  - **Confort tactile & Mode discret (`src/index.css`, `src/contexts/UIPreferencesContext.tsx`) :** Cibles `≥ 44×44 px` sous `(max-width: 768px) and (pointer: coarse)` (`.btn-icon`, `.mobile-menu-toggle`, `.mobile-header-btn`, `.insight-dismiss-btn`, `.status-badge-trigger`), espacement `gap: 0.75rem` des actions adjacentes, neutralisation de `:hover` sous `@media (hover: none)` avec *tap-to-reveal* dédié, et grille `.dashboard-kpis` compacte `2×2` sous `640 px`.
+  - **Tableaux en cartes tactiles empilées (`CurrentExpenses.tsx`, `FixedExpenses.tsx`, `VariableExpenses.tsx`, `Incomes.tsx`, `Savings.tsx`, `src/index.css`) :** Suppression totale du défilement horizontal sous `768 px` via `.mobile-card-table` (Ligne 1 : libellé + montant en gras ; Ligne 2 : date/note/méta + `StatusBadgeSelect` en 1 tap + actions `44 px`), avec conservation du pliage/dépliage des catégories (`.category-header-row`).
+  - **Filtres repliés & KPI compactés (`src/components/ui/MobileFilterAccordion.tsx`, `src/index.css`) :** Panneau de filtres replié par défaut sous `768 px` derrière un résumé sur 1 ligne (toujours déplié sur PC) et KPI compactés en mini-tuiles horizontales.
+  - **Vitrine Retina & Documentation complète (`docs/screenshots/`, `README.md`, `USER_GUIDE.md`, `PROJECT_KNOWLEDGE.md`) :** Nouvelles captures haute définition `@2x` Desktop (`1440×900`) et Mobile iPhone 15 (`390×844`) générées sur base SQLite temporaire 100 % isolée et nettoyée.
+  - **Validation QA :** 74 suites Vitest, 704 tests au vert (`MobileBottomNav.test.tsx`, `MobileFilterAccordion.test.tsx`), `tsc` et `npm run build` validés.
+
+---
+
 ## [1.9.1] - 2026-11-28
 
 ### Changed / Fixed

@@ -18,6 +18,7 @@ import SettingsPage from './pages/Settings';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ServerDataProvider, useServerDataOptional } from './contexts/ServerDataContext';
 import { UndoRedoControls } from './components/ui/UndoRedoControls';
+import { MobileBottomNav } from './components/ui/MobileBottomNav';
 import { AuthModal } from './components/auth/AuthModal';
 import { ContractIntegrityBanner } from './components/ContractIntegrityBanner';
 import { useUIPreferences } from './contexts/UIPreferencesContext';
@@ -296,6 +297,14 @@ function AppContent() {
           </main>
         </div>
       </div>
+
+      {isAuthenticated && (
+        <MobileBottomNav
+          isMenuOpen={isMobileMenuOpen}
+          onToggleMenu={() => setIsMobileMenuOpen(prev => !prev)}
+          onCloseMenu={() => setIsMobileMenuOpen(false)}
+        />
+      )}
     </>
   );
 }

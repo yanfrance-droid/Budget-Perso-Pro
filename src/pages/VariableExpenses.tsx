@@ -1,7 +1,8 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { generateId } from '../db/database';
 import type { Transaction } from '../db/database';
 import { Card, Button, Modal, StatusBadgeSelect, AccountSelect, AmountInput } from '../components/ui/Components';
+import { MobileFilterAccordion } from '../components/ui/MobileFilterAccordion';
 import { Plus, Edit2, Trash2, Filter, AlertTriangle, CheckCircle, ChevronDown, ChevronRight, RotateCcw } from 'lucide-react';
 
 const VARIABLE_EXPENSE_STATUS_OPTIONS = [
@@ -14,12 +15,15 @@ const VARIABLE_EXPENSE_STATUS_OPTIONS = [
 import { useServerDataOptional } from '../contexts/ServerDataContext';
 import { getCurrentMonth, getCurrentDate, formatDateFr } from '../utils/dateUtils';
 import { IntegritySectionBadge } from '../components/IntegritySectionBadge';
+import { useQuickAddListener } from '../hooks/useQuickAddListener';
 
 export default function VariableExpenses() {
   const serverData = useServerDataOptional();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isRecurring, setIsRecurring] = useState(false);
+  const quickAddRef = useRef<() => void>(() => {});
+  useQuickAddListener('/charges-variables', () => quickAddRef.current());
   
   // Modal de choix explicite pour la désactivation d'une charge récurrente
   const [deactivateChoiceModal, setDeactivateChoiceModal] = useState<{
@@ -316,6 +320,7 @@ export default function VariableExpenses() {
     }
     setIsModalOpen(true);
   };
+  quickAddRef.current = () => handleOpen();
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -621,7 +626,12 @@ export default function VariableExpenses() {
         <Button onClick={() => handleOpen()} icon={<Plus size={16} />}>Ajouter une charge</Button>
       </div>
 
-      <div className="card" style={{ marginBottom: '1.5rem' }}>
+      <MobileFilterAccordion
+        month={selectedMonth}
+        categoryName={selectedCategory ? categories?.find(c => c.id === selectedCategory)?.name : undefined}
+        statusLabel={selectedStatus ? VARIABLE_EXPENSE_STATUS_OPTIONS.find(o => o.value === selectedStatus)?.label : undefined}
+        hasActiveFilters={Boolean(selectedCategory || selectedStatus)}
+      >
         <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <div className="form-group" style={{ marginBottom: 0, minWidth: '150px' }}>
             <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}><Filter size={16}/> Mois</label>
@@ -671,9 +681,9 @@ export default function VariableExpenses() {
             </div>
           )}
         </div>
-      </div>
+      </MobileFilterAccordion>
 
-      <div className="cards-grid" style={{ marginBottom: '1.5rem' }}>
+      <div className="cards-grid mobile-compact-kpis" style={{ marginBottom: '1.5rem' }}>
         <Card title="Total mensuel" value={`${totalMonth.toLocaleString('fr-FR', {minimumFractionDigits: 2})} €`} />
         <Card title="Déjà payé" value={`${totalPaid.toLocaleString('fr-FR', {minimumFractionDigits: 2})} €`} />
         <Card title="Reste à payer (Prévu + En attente)" value={`${(totalPending + totalPlanned).toLocaleString('fr-FR', {minimumFractionDigits: 2})} €`} />
@@ -698,7 +708,7 @@ export default function VariableExpenses() {
             </span>
           </div>
           <div className="table-container" style={{ margin: 0, backgroundColor: '#ffffff', borderRadius: '0.375rem' }}>
-            <table className="table" style={{ margin: 0 }}>
+            <table className="table mobile-card-table" style={{ margin: 0 }}>
               <thead>
                 <tr>
                   <th>Date d'origine</th>
@@ -714,13 +724,13 @@ export default function VariableExpenses() {
                   const cat = categories?.find(c => c.id === exp.categoryId);
                   return (
                     <tr key={exp.id}>
-                      <td><strong>{exp.date}</strong></td>
-                      <td>{exp.label}</td>
-                      <td>{cat?.name || 'Inconnue'}</td>
-                      <td style={{ color: 'var(--danger-color)', fontWeight: 'bold' }}>
+                      <td className="mc-date"><strong>{exp.date}</strong></td>
+                      <td className="mc-label">{exp.label}</td>
+                      <td className="mc-meta">{cat?.name || 'Inconnue'}</td>
+                      <td className="mc-amount" style={{ color: 'var(--danger-color)', fontWeight: 'bold' }}>
                         -{(Number(exp.amount) || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} €
                       </td>
-                      <td>
+                      <td className="mc-status">
                         <StatusBadgeSelect
                           status={exp.status}
                           options={VARIABLE_EXPENSE_STATUS_OPTIONS}
@@ -728,7 +738,7 @@ export default function VariableExpenses() {
                           size="sm"
                         />
                       </td>
-                      <td>
+                      <td className="mc-actions">
                         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                           <Button 
                             variant="outline"
@@ -757,7 +767,7 @@ export default function VariableExpenses() {
       )}
 
       <div className="table-container">
-        <table className="table">
+        <table className="table mobile-card-table">
           <thead>
             <tr>
               <th>Date</th>
@@ -804,20 +814,20 @@ export default function VariableExpenses() {
                     const displayDate = expense.recurrenceDay ? `Le ${expense.recurrenceDay} de chaque mois (réel: ${expense._computedDate})` : expense.date;
                     return (
                       <tr key={expense.id} style={{ opacity: expense.status === 'disabled' ? 0.5 : 1 }}>
-                        <td>{displayDate}</td>
-                        <td>{expense.label}</td>
-                        <td style={{ color: 'var(--danger-color)', fontWeight: 'bold' }}>
+                        <td className="mc-date">{displayDate}</td>
+                        <td className="mc-label">{expense.label}</td>
+                        <td className="mc-amount" style={{ color: 'var(--danger-color)', fontWeight: 'bold' }}>
                           -{(Number(expense.amount) || 0).toLocaleString('fr-FR', {minimumFractionDigits: 2})} €
                         </td>
-                        <td>
+                        <td className="mc-status">
                           <StatusBadgeSelect
                             status={expense.status}
                             options={VARIABLE_EXPENSE_STATUS_OPTIONS}
                             onChange={newStatus => handleUpdateStatus(expense, newStatus)}
                           />
                         </td>
-                        <td>{expense.notes}</td>
-                        <td>
+                        <td className="mc-note">{expense.notes}</td>
+                        <td className="mc-actions">
                           <div style={{ display: 'flex', gap: '0.5rem' }}>
                             <Button variant="icon" onClick={() => handleOpen(expense)}><Edit2 size={16} /></Button>
                             <Button variant="icon" onClick={() => handleDelete(expense)}><Trash2 size={16} color="var(--danger-color)" /></Button>

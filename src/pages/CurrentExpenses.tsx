@@ -1,6 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import type { Transaction } from '../db/database';
 import { Card, Button, StatusBadgeSelect } from '../components/ui/Components';
+import { MobileFilterAccordion } from '../components/ui/MobileFilterAccordion';
 import { Plus, Edit2, Trash2, Filter, AlertTriangle, CheckCircle, ChevronDown, ChevronRight, RotateCcw } from 'lucide-react';
 import ExpenseModal, { PAYMENT_METHODS, type PaymentMethod } from '../components/transactions/ExpenseModal';
 export { PAYMENT_METHODS };
@@ -15,11 +16,14 @@ const CURRENT_EXPENSE_STATUS_OPTIONS = [
 
 import { useServerDataOptional } from '../contexts/ServerDataContext';
 import { getCurrentMonth } from '../utils/dateUtils';
+import { useQuickAddListener } from '../hooks/useQuickAddListener';
 
 export default function CurrentExpenses() {
   const serverData = useServerDataOptional();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const quickAddRef = useRef<() => void>(() => {});
+  useQuickAddListener('/depenses-courantes', () => quickAddRef.current());
   
   const expenses = serverData ? serverData.transactions.filter(t => t.type === 'daily') : [];
   const categories = useMemo(() => {
@@ -154,6 +158,7 @@ export default function CurrentExpenses() {
     setEditingId(expense ? expense.id : null);
     setIsModalOpen(true);
   };
+  quickAddRef.current = () => handleOpen();
 
   const handleClose = () => {
     setIsModalOpen(false);
@@ -183,7 +188,12 @@ export default function CurrentExpenses() {
         <Button onClick={() => handleOpen()} icon={<Plus size={16} />}>Ajouter une dépense</Button>
       </div>
 
-      <div className="card" style={{ marginBottom: '1.5rem' }}>
+      <MobileFilterAccordion
+        month={selectedMonth}
+        categoryName={selectedCategory ? categories?.find(c => c.id === selectedCategory)?.name : undefined}
+        statusLabel={selectedStatus ? CURRENT_EXPENSE_STATUS_OPTIONS.find(o => o.value === selectedStatus)?.label : undefined}
+        hasActiveFilters={Boolean(selectedCategory || selectedStatus)}
+      >
         <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <div className="form-group" style={{ marginBottom: 0, minWidth: '150px' }}>
             <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}><Filter size={16}/> Mois</label>
@@ -233,9 +243,9 @@ export default function CurrentExpenses() {
             </div>
           )}
         </div>
-      </div>
+      </MobileFilterAccordion>
 
-      <div className="cards-grid" style={{ marginBottom: '1.5rem' }}>
+      <div className="cards-grid mobile-compact-kpis" style={{ marginBottom: '1.5rem' }}>
         <Card title="Total mensuel" value={`${totalMonth.toLocaleString('fr-FR', {minimumFractionDigits: 2})} €`} />
         <Card title="Déjà payé" value={`${totalPaid.toLocaleString('fr-FR', {minimumFractionDigits: 2})} €`} />
         <Card title="Reste à payer" value={`${totalPending.toLocaleString('fr-FR', {minimumFractionDigits: 2})} €`} />
@@ -260,7 +270,7 @@ export default function CurrentExpenses() {
             </span>
           </div>
           <div className="table-container" style={{ margin: 0, backgroundColor: '#ffffff', borderRadius: '0.375rem' }}>
-            <table className="table" style={{ margin: 0 }}>
+            <table className="table mobile-card-table" style={{ margin: 0 }}>
               <thead>
                 <tr>
                   <th>Date d'origine</th>
@@ -276,13 +286,13 @@ export default function CurrentExpenses() {
                   const cat = categories?.find(c => c.id === exp.categoryId);
                   return (
                     <tr key={exp.id}>
-                      <td><strong>{exp.date}</strong></td>
-                      <td>{exp.label}</td>
-                      <td>{cat?.name || 'Inconnue'}</td>
-                      <td style={{ color: 'var(--danger-color)', fontWeight: 'bold' }}>
+                      <td className="mc-date"><strong>{exp.date}</strong></td>
+                      <td className="mc-label">{exp.label}</td>
+                      <td className="mc-meta">{cat?.name || 'Inconnue'}</td>
+                      <td className="mc-amount" style={{ color: 'var(--danger-color)', fontWeight: 'bold' }}>
                         -{(Number(exp.amount) || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} €
                       </td>
-                      <td>
+                      <td className="mc-status">
                         <StatusBadgeSelect
                           status={exp.status}
                           options={CURRENT_EXPENSE_STATUS_OPTIONS}
@@ -290,7 +300,7 @@ export default function CurrentExpenses() {
                           size="sm"
                         />
                       </td>
-                      <td>
+                      <td className="mc-actions">
                         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                           <Button 
                             variant="outline"
@@ -319,7 +329,7 @@ export default function CurrentExpenses() {
       )}
 
       <div className="table-container">
-        <table className="table">
+        <table className="table mobile-card-table">
           <thead>
             <tr>
               <th>Date</th>
@@ -363,8 +373,8 @@ export default function CurrentExpenses() {
                   </tr>
                   {!isCollapsed && group.expenses.map(expense => (
                     <tr key={expense.id} style={{ opacity: expense.status === 'disabled' ? 0.5 : 1 }}>
-                      <td>{expense.date}</td>
-                      <td>
+                      <td className="mc-date">{expense.date}</td>
+                      <td className="mc-label">
                         <div style={{ fontWeight: 600, color: 'var(--text-main)' }}>{expense.label}</div>
                         {expense.paymentMethod && (
                           <div 
@@ -387,16 +397,16 @@ export default function CurrentExpenses() {
                           </div>
                         )}
                       </td>
-                      <td style={{ color: 'var(--danger-color)', fontWeight: 'bold' }}>-{(Number(expense.amount) || 0).toLocaleString('fr-FR', {minimumFractionDigits: 2})} €</td>
-                      <td>
+                      <td className="mc-amount" style={{ color: 'var(--danger-color)', fontWeight: 'bold' }}>-{(Number(expense.amount) || 0).toLocaleString('fr-FR', {minimumFractionDigits: 2})} €</td>
+                      <td className="mc-status">
                         <StatusBadgeSelect
                           status={expense.status}
                           options={CURRENT_EXPENSE_STATUS_OPTIONS}
                           onChange={newStatus => handleUpdateStatus(expense, newStatus)}
                         />
                       </td>
-                      <td>{expense.notes}</td>
-                      <td>
+                      <td className="mc-note">{expense.notes}</td>
+                      <td className="mc-actions">
                         <div style={{ display: 'flex', gap: '0.5rem' }}>
                           <Button variant="icon" onClick={() => handleOpen(expense)}><Edit2 size={16} /></Button>
                           <Button variant="icon" onClick={() => handleDelete(expense.id)}><Trash2 size={16} color="var(--danger-color)" /></Button>

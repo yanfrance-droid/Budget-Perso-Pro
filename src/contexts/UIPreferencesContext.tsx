@@ -71,8 +71,49 @@ export const UIPreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
       root.classList.add('privacy-mode-active');
     } else {
       root.classList.remove('privacy-mode-active');
+      document.querySelectorAll('.privacy-tap-revealed').forEach(el => {
+        el.classList.remove('privacy-tap-revealed');
+      });
     }
   }, [theme, isPrivacyMode]);
+
+  // Basculement ponctuel au toucher (tap-to-reveal) sur écrans tactiles sans :hover
+  useEffect(() => {
+    if (!isPrivacyMode || typeof window === 'undefined' || !window.matchMedia) return;
+    if (!window.matchMedia('(hover: none)').matches) return;
+
+    const PRIVACY_SELECTOR = [
+      '.kpi-value',
+      '.privacy-blur',
+      '.kpi-card .amount',
+      '.kpi-card-value',
+      '.forecast-amount',
+      '.category-subtotal-value',
+      '.unpaid-badge',
+      '.dashboard-table td.text-right',
+      '.dashboard-table tfoot td.text-right',
+      '.table td:nth-child(3)',
+      '.table td:nth-child(4)',
+      '.table td:nth-child(5)',
+      '.table td:nth-child(6)',
+      '.table tfoot td',
+      '[data-testid^="kpi-"]',
+      '[data-testid^="subtotal-amount-"]',
+      '[data-testid^="table-grand-total-amount"]'
+    ].join(', ');
+
+    const handleTouchReveal = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target || target.closest('button, a, select, input, textarea')) return;
+      const revealTarget = target.closest(PRIVACY_SELECTOR);
+      if (revealTarget) {
+        revealTarget.classList.toggle('privacy-tap-revealed');
+      }
+    };
+
+    document.addEventListener('click', handleTouchReveal);
+    return () => document.removeEventListener('click', handleTouchReveal);
+  }, [isPrivacyMode]);
 
   return (
     <UIPreferencesContext.Provider

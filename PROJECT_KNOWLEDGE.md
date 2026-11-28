@@ -1,8 +1,8 @@
 # Base de Connaissance Vivante — Personal Budget Pro (`PROJECT_KNOWLEDGE.md`)
 
 > **Document de référence absolu du projet**  
-> **Dernière mise à jour :** 2026-11-28 (Version 1.9.1 — Pack Compact Export Excel : Tableau de bord, Crédits et Épargne)  
-> **Statut QA :** 72 suites de tests Vitest, 698 tests au vert (100 % passants).
+> **Dernière mise à jour :** 2026-11-28 (Version 1.10.0 — Mobile Pro « Pilotage au pouce », PWA iOS, Cartes Tactiles & Vitrine Documentation)  
+> **Statut QA :** 74 suites de tests Vitest, 704 tests au vert (100 % passants).
 
 ---
 
@@ -205,9 +205,9 @@ Placé à la racine du dépôt, ce script Bash interactif s'exécute avec les pr
 
 ### 5.4. Automatisation Documentaire & Captures Headless (`scripts/`)
 - **Base Démo Étanche (`scripts/seed-demo.ts`) :** Génère une base SQLite 100 % anonymisée dans `data/budget.demo.db` (sanctuarisant la vraie base `data/budget.db`) avec des volumes équilibrés (3 comptes, 3 revenus, 4 crédits échelonnés de 2026 à 2044, 2 dossiers de soins santé et 45 transactions).
-- **Campagne de Captures Headless (`scripts/generate-screenshots.ts`) :** Démarre un serveur éphémère sur le port 3099, pilote Puppeteer avec wait strategies strictes (`networkidle0`, `document.fonts.ready`, stabilisation Recharts SVG + délai de transition CSS), et génère la galerie officielle :
-  * `docs/screenshots/desktop/` : 14 captures haute définition (1920x1080 @2x).
-  * `docs/screenshots/mobile/` : 7 captures iPhone 14 Pro (393x852 @3x).
+- **Galerie Vitrine & Captures Headless (`docs/screenshots/`) :** Captures haute résolution Retina (`deviceScaleFactor: 2`) générées exclusivement sur une base SQLite temporaire isolée (hors `data/*.db`, supprimée immédiatement après capture) :
+  * `docs/screenshots/desktop/` : 4 captures Desktop PC (`1440×900 @2x`, soit `2880×1800 px` — Dashboard, Crédits, Épargne multi-livrets, Paramètres Sauvegardes Pro).
+  * `docs/screenshots/mobile/` : 4 captures Mobile Pro iPhone 15 (`390×844 @2x`, `isMobile: true, hasTouch: true`, soit `780×1688 px` — Dashboard 2×2 + barre pouce, Dépenses cartes tactiles, Charges fixes, Modale Bottom Sheet).
 
 ---
 
@@ -236,6 +236,12 @@ Placé à la racine du dépôt, ce script Bash interactif s'exécute avec les pr
 ---
 
 ## 7. Historique Récent des Versions Majeures
+
+- **v1.10.0 :** Expérience **Mobile Pro « Pilotage au pouce »**, PWA iOS, Bottom Sheet clavier-proof, Cartes Tactiles Zéro Scroll Horizontal & Vitrine Documentation (`index.html`, `public/manifest.webmanifest`, `public/apple-touch-icon.png`, `public/icon-192.png`, `public/icon-512.png`, `src/index.css`, `src/App.tsx`, `src/components/ui/MobileBottomNav.tsx`, `src/components/ui/MobileFilterAccordion.tsx`, `src/hooks/useQuickAddListener.ts`, `src/contexts/UIPreferencesContext.tsx`, `src/components/settings/BackupProManager.tsx`, `CurrentExpenses.tsx`, `FixedExpenses.tsx`, `VariableExpenses.tsx`, `Incomes.tsx`, `Savings.tsx`) :
+  - *Sanctuaire Desktop (`> 768 px`) strictement préservé :* Toutes les adaptations mobiles vivent dans `@media (max-width: 768px)` / `(max-width: 640px)` / `(pointer: coarse)` / `(hover: none)` et les composants de navigation basse / accordéon de filtres restent invisibles au-dessus de `768 px` (tableaux PC en `display: table` et filtres toujours dépliés).
+  - *Vague 1 — Socle iOS / PWA, Tactile 44 px, Barre Pouce & Bottom Sheet :* `viewport-fit=cover`, balises Apple PWA + manifest + icônes, `100dvh`, `env(safe-area-inset-top/bottom)`, `font-size: 16px` sur tous les inputs mobiles, cibles `>= 44×44 px` espacées, mode discret *tap-to-reveal* sans blocage `:hover`, Dashboard 2×2 sous `640 px`, `<MobileBottomNav/>` (5 actions avec FAB `+` contextuel / redirection `/depenses-courantes?quickAdd=1`), et modales Bottom Sheet avec header & footer sticky.
+  - *Vague 2 — Listes & Pointage Zéro Scroll Horizontal :* Tableaux des 5 pages transformés sous `768 px` en cartes tactiles 2 lignes (`.mobile-card-table`), `<MobileFilterAccordion/>` replié par défaut derrière un résumé sur 1 ligne, et KPI compactés en rangée horizontale (`.mobile-compact-kpis`).
+  - *Vitrine Retina & Docs v1.10.0 :* 8 captures `@2x` (`docs/screenshots/`) produites sur base SQLite isolée temporaire, `README.md`, `CHANGELOG.md`, `USER_GUIDE.md` et `PROJECT_KNOWLEDGE.md` actualisés ; 74 suites Vitest, 704 tests au vert.
 
 - **v1.9.1 :** Pack Compact Export Excel (`.xlsx`) — Finition `Tableau de bord`, `Crédits` & `Épargne` (`server/services/excelExportService.ts`, `server/services/excelExportService.test.ts`) :
   - *Tableau de bord & Analyse des dépenses :* Remplacement de la ligne `Total des soldes initiaux (comptes actifs)` par `Patrimoine épargne actuel (livrets actifs)` (`calculateAccountRealBalance`), filtrage des compteurs `Nombre d'éléments` sur `status !== 'disabled'` (et `!isArchived` pour `Crédits`), et alignement des fusions de titres (`A1:D1` et `A1:E1`).

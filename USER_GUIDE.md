@@ -19,6 +19,7 @@ Bienvenue dans le manuel d'utilisation complet de **Personal Budget Pro**. Ce gu
 8. [Santé & Remboursements en attente](#8-santé--remboursements-en-attente)
 9. [Crédits & Amortissement réel](#9-crédits--amortissement-réel)
 10. [Sauvegardes, Exportations & Sécurité](#10-sauvegardes-exportations--sécurité)
+11. [Expérience Mobile Pro « Pilotage au pouce » & PWA iOS](#11-expérience-mobile-pro--pilotage-au-pouce--pwa-ios)
 
 ---
 
@@ -183,9 +184,9 @@ Depuis **Paramètres → Sauvegardes & Restauration**, le module **Sauvegardes P
 - **Miroir externe optionnel :** répliquez vos copies vers un NAS ou volume Docker monté (voyant *Monté / Non monté* intégré). En cas de coupure réseau Nextcloud ou de miroir absent, la sauvegarde locale SSD reste 100 % valide.
 - **Protection & contrôle visuel :** dans la liste des instantanés, vérifiez le badge `✅ Sain`, le poids et le nombre de transactions, puis cliquez sur **`📌`** pour épingler un instantané critique et le verrouiller contre toute purge automatique.
 
-### 10.2. Export Excel Certifié
+### 10.2. Export Excel Certifié (Pack Compact `.xlsx`)
 - Depuis l'onglet Paramètres, cliquez sur **Exporter en Excel**.
-- Vous obtenez un fichier `.xlsx` multi-onglets complet pour vos archives ou pour analyse dans votre tableur favori.
+- Vous obtenez un fichier `.xlsx` multi-onglets compatible **Microsoft Excel** et **LibreOffice Calc** (formules natives `SUM`, `SUMIF`), intégrant notamment le **Patrimoine épargne actuel** sur le Tableau de bord, un onglet **Crédits** enrichi sur 19 colonnes (`Avancement %`, `Échéances payées`, `Échéances restantes`, `Facture réelle restante €`) et une synthèse **Épargne** consolidée.
 
 ### 10.3. Restauration en un Clic
 - En cas de changement de serveur ou de réinstallation, chargez simplement votre fichier de sauvegarde `.db` via l'interface. Une copie de sécurité préventive est créée automatiquement avant toute application.
@@ -201,6 +202,18 @@ Pour les utilisateurs hébergeant l'application sur un serveur personnel (Proxmo
   4. La recompilation propre du conteneur Docker en production.
   5. Une vérification active de l'état de santé (`healthy`) de l'application avant de finaliser l'opération.
 - **Sanctuarisation des données :** Vos répertoires `data/` (données et sauvegardes), `logs/` et vos réglages `.env` sont sanctuarisés et préservés systématiquement lors de toute opération de mise à jour ou de réinstallation.
+
+---
+
+## 11. Expérience Mobile Pro « Pilotage au pouce » & PWA iOS
+
+Depuis la version **v1.10.0**, Personal Budget Pro offre une ergonomie mobile dédiée sous `768 px` (tout en conservant l'affichage PC strictement identique) :
+
+- **Installation sur iPhone (PWA plein écran) :** Ouvrez l'application dans Safari iOS, touchez **Partager → Sur l'écran d'accueil**. L'icône dédiée et la prise en charge des encoches (`safe-area-inset`) offrent un rendu natif sans barre d'adresse.
+- **Barre de navigation basse « Au pouce » :** Accédez d'une main aux rubriques **Accueil**, **Dépenses**, **Fixes** et **Plus** (tiroir complet), ainsi qu'au bouton central **`+` (Ajout rapide)** qui ouvre instantanément la saisie sur la page courante (ou vous amène directement sur la fiche de nouvelle dépense depuis l'Accueil).
+- **Pointage direct en 1 tap sans scroll horizontal :** Sur smartphone, les tableaux de *Dépenses*, *Charges fixes*, *Charges variables*, *Revenus* et *Épargne* s'affichent automatiquement sous forme de cartes empilées lisibles sur 2 lignes, avec filtres repliés en accordéon et KPI compactés.
+- **Modales Bottom Sheet iOS clavier-proof :** Les formulaires s'ouvrent depuis le bas de l'écran avec les boutons **Annuler / Enregistrer** épinglés en bas pour rester toujours accessibles au pouce au-dessus du clavier virtuel.
+- **Mode discret tactile :** Touchez l'icône œil dans l'en-tête pour masquer tous les montants en lieu public, ou touchez ponctuellement un chiffre flouté pour le consulter rapidement.
 
 ---
 

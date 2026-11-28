@@ -1,60 +1,91 @@
-# Personal Budget Pro (v1.9.1)
+# Personal Budget Pro (v1.10.0)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Version](https://img.shields.io/badge/Version-v1.10.0-1d4ed8.svg)](CHANGELOG.md)
 [![Runtime](https://img.shields.io/badge/Node.js-v24_Alpine-green.svg)](https://nodejs.org/)
 [![Database](https://img.shields.io/badge/SQLite-node:sqlite_WAL-blueviolet.svg)](https://sqlite.org/)
-[![Tests](https://img.shields.io/badge/Tests-698%20passing-brightgreen.svg)](package.json)
+[![Tests](https://img.shields.io/badge/Tests-704%20passing-brightgreen.svg)](package.json)
+[![Mobile](https://img.shields.io/badge/PWA-iPhone_%26_Mobile_Pro-0284c7.svg)](#-aper%C3%A7u-desktop--mobile-pro)
 [![RAM Footprint](https://img.shields.io/badge/RAM-%3C_60_Mo-success.svg)](#2-stack-technique--architecture)
 
-**Personal Budget Pro** est une application web auto-hébergée (*self-hosted*) de gestion budgétaire, d'anticipation de trésorerie (*cash-flow*) et de pilotage d'endettement.
+**Personal Budget Pro** est une application web auto-hébergée (*self-hosted*) de gestion budgétaire, d'anticipation de trésorerie (*cash-flow*), de pilotage d'endettement et de suivi patrimonial, optimisée aussi bien pour le **grand écran PC** que pour un **pilotage au pouce sur iPhone / PWA**.
 
 Conçue pour fonctionner sur serveur domestique ou conteneur Proxmox VE (LXC), elle privilégie la sobriété des ressources (< 60 Mo de RAM au repos), la vélocité native de Node.js 24 (`node:sqlite` en mode WAL) et la souveraineté totale des données financières (aucun cloud tiers, aucun abonnement, aucune télémétrie).
 
 ---
 
-## Aperçu de l'Interface
+## Aperçu Desktop & Mobile Pro
 
-### Tableau de bord & Anticipation de Trésorerie
-Vue consolidée avec indicateurs de solde réel vs prévisionnel, sentinelles prédictives en temps réel et décomposition graphique des flux.
-![Tableau de bord](docs/screenshots/desktop/desktop-01-dashboard.png)
+> *Captures haute résolution Retina générées sur une base de démonstration 100 % fictive et isolée.*
 
-### Pilotage des Prêts & Trajectoire de Désendettement
-Suivi des normes HCSF, décomposition du coût réel de la dette (capital utile vs perte sèche) et frise chronologique d'extinction avec calcul du cash-flow récupéré (+XX €/mois).
+### Interface Desktop (`1440 × 900 @2x`)
 
-| Trajectoire Mobile (Frise des Victoires) | Crédits Actifs (Desktop) |
+#### Tableau de bord, Trésorerie & Sentinelles Flash Insights
+Vue consolidée avec indicateurs de solde réel vs reste à payer, décomposition des charges obligatoires, conseils prédictifs et pilotage HCSF de l'endettement.
+![Tableau de bord Desktop](docs/screenshots/desktop/desktop-01-dashboard.png)
+
+#### Pilotage des Crédits & Épargne Multi-Livrets
+| Crédits Actifs & Normes HCSF | Épargne & Livrets (Livret A, LDDS, LEP) |
 | :---: | :---: |
-| ![Frise Mobile](docs/screenshots/mobile/mobile-02-loans-timeline.png) | ![Crédits Actifs](docs/screenshots/desktop/desktop-02-loans-active.png) |
+| ![Crédits Actifs](docs/screenshots/desktop/desktop-02-credits.png) | ![Épargne et Livrets](docs/screenshots/desktop/desktop-03-epargne.png) |
 
-### Cycle des Soins Médicaux & Restes à Charge
-Gestion à trois temps des dépenses de santé : avance de frais, pointage des remboursements décorrélés (Sécurité Sociale et Mutuelle) et suivi des créances en attente.
-![Santé et Restes à charge](docs/screenshots/desktop/desktop-04-health.png)
+#### Sauvegardes Pro (SSD Proxmox, Nextcloud WebDAV 2FA & Miroir)
+Planificateur en heure locale serveur (`TZ=Europe/Paris`), rétention intelligente, contrôle `PRAGMA integrity_check` et réplication Nextcloud via Mot de passe d'application.
+![Sauvegardes Pro](docs/screenshots/desktop/desktop-04-sauvegardes-pro.png)
 
-### Administration Système & Métriques SQLite WAL
-Console d'infrastructure affichant l'état du runtime Node.js 24, le contrôle B-Tree SQLite (`PRAGMA integrity_check`), la rotation des journaux et les sauvegardes automatiques.
-![Administration Serveur](docs/screenshots/desktop/desktop-13-settings-server.png)
+---
+
+### Expérience Mobile Pro & Pilotage au Pouce (`390 × 844 @2x` — iPhone 15 / Safari & PWA)
+
+Strictement isolée sous `768 px` (sanctuaire Desktop PC intact), l'interface mobile intègre une barre basse « au pouce » à 5 actions avec **FAB `+` contextuel**, des **cartes tactiles à zéro scroll horizontal**, des filtres repliés, des KPI compactés, des cibles tactiles `≥ 44×44 px` et des modales **Bottom Sheet iOS** clavier-proof.
+
+<table>
+  <tr>
+    <th align="center">Dashboard 2×2 &amp; Barre Pouce</th>
+    <th align="center">Dépenses en Cartes (0 Scroll)</th>
+    <th align="center">Charges Fixes &amp; Pointage 1 Tap</th>
+    <th align="center">Ajout Rapide Bottom Sheet</th>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/mobile/mobile-01-dashboard.png" alt="Tableau de bord Mobile" width="205" />
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/mobile/mobile-02-depenses-cartes.png" alt="Dépenses Courantes Mobile" width="205" />
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/mobile/mobile-03-charges-fixes.png" alt="Charges Fixes Mobile" width="205" />
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/mobile/mobile-04-bottom-sheet-ajout.png" alt="Bottom Sheet Ajout Rapide" width="205" />
+    </td>
+  </tr>
+</table>
 
 ---
 
 ## 1. Fonctionnalités Clés
 
+* **Mobile Pro « Pilotage au pouce » & PWA iOS :**  
+  Barre de navigation basse dédiée (`Accueil`, `Dépenses`, bouton central **FAB `+`**, `Fixes`, `Plus`), modales en **Bottom Sheet iOS** avec en-tête et boutons `Annuler / Enregistrer` sticky au-dessus du clavier virtuel, listes en cartes tactiles sans défilement horizontal, filtres repliés en accordéon, neutralisation du zoom automatique Safari (`font-size: 16px`), zones de sécurité `safe-area-inset-*` / `100dvh`, cibles `≥ 44×44 px`, manifest PWA et icône Apple `180×180`.
 * **Double Lecture de Trésorerie (La Règle d'Or Bancaire) :**  
-  Dissociation stricte entre le solde physique en banque à l'instant T (anti-découvert immédiat) et l'atterrissage net de fin de mois après déduction des engagements récurrents et des cartes à débit différé.
+  Dissociation stricte entre le solde physique en banque à l'instant T (anti-découvert immédiat) et l'atterrissage net de fin de mois après déduction des engagements récurrents et des 3 cartes à débit différé.
 * **Moteur d'Amortissement Actuariel & Normes HCSF :**  
   Décomposition exacte de chaque mensualité (Capital amorti + Intérêts + Assurance emprunteur). Calcul de la perte sèche résiduelle banque et suivi de l'effort patrimonial (Immobilier) vs fractionné (Consommation).
 * **Frise Chronologique « Trajectoire & Libération » :**  
   Planification ordonnée de l'extinction des dettes avec cumul dynamique du cash-flow permanent restitué au foyer et projection continue du taux d'endettement jusqu'au désendettement total.
-* **Moteur Flash Insights (11 Sentinelles en Mémoire) :**  
-  Audit heuristique instantané (< 2 ms) : détection de vulnérabilité conso (> 15 % des revenus), compte à rebours de fin de crédit (≤ 3 mois), surveillance des dérives de charges et actes médicaux sans remboursement sous 45 jours.
+* **Moteur Flash Insights (Sentinelles en Mémoire) :**  
+  Audit heuristique instantané (< 2 ms) : détection de vulnérabilité conso (> 15 % des revenus), compte à rebours de fin de crédit (≤ 3 mois), surveillance des dérives de charges, fins de contrats et actes médicaux sans remboursement sous 45 jours.
 * **Dépenses Courantes & Pointage au Centime :**  
   Suivi des opérations au fil de l'eau avec typologie des moyens de paiement (carte, virement, prélèvement, chèque avec préservation des zéros initiaux ex: `001482`).
-* **Mes Projets (Wishlist Priorisée) :**  
-  Planification d'achats futurs avec degré d'urgence (`urgent`, `medium`, `low`), date cible et enveloppe estimée, sans impacter les comptes bancaires actifs.
+* **Export Excel Pack Compact (`.xlsx`) :**  
+  Classeur multi-onglets compatible **Microsoft Excel** et **LibreOffice Calc** (formules anglaises `SUM`, `SUMIF`), avec patrimoine épargne réel des livrets actifs, onglet **Crédits** sur 19 colonnes (`Avancement %`, `Échéances payées`, `Échéances restantes`, `Facture réelle restante €`) et synthèse **Épargne**.
 * **Diagnostic d'Intégrité (DB Doctor) & Réparations Sécurisées (Safe Healer) :**  
-  Scanner forensic 100 % passif vérifiant l'intégrité B-Tree SQLite et 13 règles d'anomalies structurelles réelles. Simulation à blanc (Dry-Run 100 % passif via Savepoint) et application chirurgicale avec sauvegarde physique préalable atomique (VACUUM INTO). Démarrage système 100 % passif (Safe Boot).
+  Scanner forensic 100 % passif vérifiant l'intégrité B-Tree SQLite et 13 règles d'anomalies structurelles réelles. Simulation à blanc (Dry-Run 100 % passif via Savepoint) et application chirurgicale avec sauvegarde physique préalable atomique (`VACUUM INTO`). Démarrage système 100 % passif (Safe Boot).
 * **Module Sauvegardes Pro (SSD Proxmox, Nextcloud WebDAV 2FA & Miroir externe) :**  
   Planificateur flexible en heure locale serveur (multi-horaires quotidiens et sélection des jours, rechargé à chaud sans redémarrage Docker), sauvegardes SQLite à chaud (`VACUUM INTO`) vérifiées par `PRAGMA integrity_check`, déduplication si inchangé, rétention intelligente (jours + 1 archive mensuelle le 1er du mois), verrouillage par épingle (`📌`), **Airbag automatique** avant restauration/Safe Healer, réplication Nextcloud WebDAV 100 % compatible 2FA (`Mot de passe d'application` via `fetch` natif) et miroir externe non bloquant.
 * **Mode Discret & Thèmes :**  
-  Floutage instantané des montants sensibles pour consultation sur écran partagé ou en lieu public. Support des thèmes sombre et clair.
+  Floutage instantané des montants sensibles (défloutage au survol sur PC, *tap-to-reveal* et bouton œil dédiés sur tactile) et thèmes sombre/clair.
 
 ---
 
@@ -62,10 +93,10 @@ Console d'infrastructure affichant l'état du runtime Node.js 24, le contrôle B
 
 * **Backend :** Node.js 24 (LTS Alpine), architecture native sans framework lourd (serveur HTTP natif, requêtes SQL préparées synchrones via `node:sqlite`).
 * **Base de données :** SQLite 3 en mode **WAL** (`Write-Ahead Logging`, `PRAGMA synchronous = NORMAL`, cache optimisé à 16 Mo).
-* **Frontend :** SPA React 19, TypeScript strict, Vite, Tailwind CSS, Lucide Icons, Recharts v3.
+* **Frontend :** SPA React 19, TypeScript strict, Vite 8, Tailwind CSS, Lucide Icons, Recharts v3.
 * **Sécurité :** Hachage des mots de passe par `scrypt` (dérivation de clé résistante aux attaques matérielles) couplé à une clé de secours déterministe (`BUDGET-XXXX-XXXX-XXXX`).
 * **Empreinte système :** Moins de 60 Mo de RAM consommée au repos, CPU négligeable (< 0,1 % sur Proxmox LXC).
-* **Qualité & Tests :** 72 suites de tests automatisées, 698 tests Vitest passants (100 %).
+* **Qualité & Tests :** 74 suites de tests automatisées, 704 tests Vitest passants (100 %).
 
 ---
 
@@ -89,7 +120,8 @@ docker compose logs -f
 ```
 
 L'application est accessible sur `http://localhost:3001` (ou `http://IP_SERVEUR:3001`).  
-Au premier chargement, configurez votre mot de passe administrateur local et conservez votre clé de secours.
+Au premier chargement, configurez votre mot de passe administrateur local et conservez votre clé de secours.  
+Sur iPhone (Safari), utilisez *Partager → Sur l'écran d'accueil* pour profiter du mode **PWA plein écran** avec icône dédiée.
 
 ### Option B : Script d'Exploitation pour Hôtes Linux / Proxmox VE
 
@@ -154,7 +186,7 @@ En complément, le module **Sauvegardes Pro** (onglet **Paramètres > Sauvegarde
 * **Synchronisation Nextcloud WebDAV (2FA) :** connexion via `fetch` natif Node.js 24 et **Mot de passe d'application** Nextcloud (jamais renvoyé en clair par l'API), bouton *« Tester la connexion »* (`PROPFIND`/`MKCOL`) et rétention distante indépendante. Une erreur réseau n'affecte jamais la validité de l'instantané local SSD.
 * **Miroir externe optionnel (NAS / Freebox) :** montable en volume Docker supplémentaire (ex. `- /mnt/freebox/budget_backups:/mnt/mirror`), avec détection automatique de disponibilité (*Monté / Non monté*) sans jamais bloquer le cycle local.
 
-Les exports complets au format classeur **Microsoft Excel** / **LibreOffice Calc** (`.xlsx`) et dumps SQLite bruts (`.db`) restent également téléchargeables depuis la même rubrique.
+Les exports complets au format classeur **Microsoft Excel** / **LibreOffice Calc** (`.xlsx`, Pack Compact) et dumps SQLite bruts (`.db`) restent également téléchargeables depuis la même rubrique.
 
 ---
 

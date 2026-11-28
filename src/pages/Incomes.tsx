@@ -1,7 +1,8 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { generateId } from '../db/database';
 import type { Transaction, IncomePayer } from '../db/database';
 import { Card, Button, Modal, StatusBadgeSelect, AccountSelect, IncomePayerSelect, AmountInput } from '../components/ui/Components';
+import { MobileFilterAccordion } from '../components/ui/MobileFilterAccordion';
 import { Plus, Edit2, Trash2, Filter, Repeat, RotateCcw } from 'lucide-react';
 import { roundCurrency } from '../engine/calculations';
 
@@ -15,6 +16,7 @@ const INCOME_STATUS_OPTIONS = [
 import { useServerDataOptional } from '../contexts/ServerDataContext';
 import { getCurrentMonth, getCurrentDate } from '../utils/dateUtils';
 import { IntegritySectionBadge } from '../components/IntegritySectionBadge';
+import { useQuickAddListener } from '../hooks/useQuickAddListener';
 
 export default function Incomes() {
   const serverData = useServerDataOptional();
@@ -22,6 +24,8 @@ export default function Incomes() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isRecurring, setIsRecurring] = useState(false);
   const [recurrenceDay, setRecurrenceDay] = useState<number>(1);
+  const quickAddRef = useRef<() => void>(() => {});
+  useQuickAddListener('/revenus', () => quickAddRef.current());
   
   const incomes = (serverData?.transactions || []).filter(t => t.type === 'income');
   const allTransactions = serverData?.transactions || [];
@@ -181,6 +185,7 @@ export default function Incomes() {
     }
     setIsModalOpen(true);
   };
+  quickAddRef.current = () => handleOpen();
 
   const handleStopRecurrence = async () => {
     if (!editingId || !formData.templateId) return;
@@ -476,7 +481,12 @@ export default function Incomes() {
         <Button onClick={() => handleOpen()} icon={<Plus size={16} />}>Ajouter un revenu</Button>
       </div>
 
-      <div className="card" style={{ marginBottom: '1.5rem' }}>
+      <MobileFilterAccordion
+        month={selectedMonth}
+        categoryName={selectedCategory ? categories?.find(c => c.id === selectedCategory)?.name : undefined}
+        statusLabel={selectedStatus ? INCOME_STATUS_OPTIONS.find(o => o.value === selectedStatus)?.label : undefined}
+        hasActiveFilters={Boolean(selectedCategory || selectedStatus)}
+      >
         <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <div className="form-group" style={{ marginBottom: 0, minWidth: '150px' }}>
             <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}><Filter size={16}/> Mois</label>
@@ -526,9 +536,9 @@ export default function Incomes() {
             </div>
           )}
         </div>
-      </div>
+      </MobileFilterAccordion>
 
-      <div className="cards-grid" style={{ marginBottom: '1.5rem' }}>
+      <div className="cards-grid mobile-compact-kpis mobile-compact-kpis-4" style={{ marginBottom: '1.5rem' }}>
         <Card title="Total prévu pour le mois" value={`${totalPlanned.toLocaleString('fr-FR', {minimumFractionDigits: 2})} €`} />
         <Card title="Montant encaissé" value={`${totalCleared.toLocaleString('fr-FR', {minimumFractionDigits: 2})} €`} />
         <Card title="Restant à percevoir" value={`${totalPending.toLocaleString('fr-FR', {minimumFractionDigits: 2})} €`} />
@@ -536,7 +546,7 @@ export default function Incomes() {
       </div>
 
       <div className="table-container">
-        <table className="table">
+        <table className="table mobile-card-table">
           <thead>
             <tr>
               <th>Date</th>
@@ -555,8 +565,8 @@ export default function Incomes() {
               const isRec = !!(income.templateId || income.recurrenceDay);
               return (
                 <tr key={income.id} style={{ opacity: income.status === 'disabled' ? 0.5 : 1 }}>
-                  <td>{income._computedDate || income.date}</td>
-                  <td style={{ fontWeight: 500 }}>
+                  <td className="mc-date">{income._computedDate || income.date}</td>
+                  <td className="mc-label" style={{ fontWeight: 500 }}>
                     <div>{income.label || '-'}</div>
                     {(() => {
                       const payer = incomePayers?.find(p => p.id === income.payerId);
@@ -571,8 +581,8 @@ export default function Incomes() {
                       );
                     })()}
                   </td>
-                  <td>{cat?.name || 'Inconnue'}</td>
-                  <td>
+                  <td className="mc-meta">{cat?.name || 'Inconnue'}</td>
+                  <td className="mc-meta">
                     {isRec ? (
                       <span className="badge badge-info" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
                         <Repeat size={12} /> Récurrent
@@ -583,18 +593,18 @@ export default function Incomes() {
                       </span>
                     )}
                   </td>
-                  <td style={{ color: 'var(--success-color)', fontWeight: 'bold' }}>
+                  <td className="mc-amount" style={{ color: 'var(--success-color)', fontWeight: 'bold' }}>
                     +{(Number(income.amount) || 0).toLocaleString('fr-FR', {minimumFractionDigits: 2})} €
                   </td>
-                  <td>
+                  <td className="mc-status">
                     <StatusBadgeSelect
                       status={income.status}
                       options={INCOME_STATUS_OPTIONS}
                       onChange={newStatus => handleUpdateStatus(income, newStatus)}
                     />
                   </td>
-                  <td style={{ fontSize: '0.875rem', color: '#64748b' }}>{income.notes || '-'}</td>
-                  <td>
+                  <td className="mc-note" style={{ fontSize: '0.875rem', color: '#64748b' }}>{income.notes || '-'}</td>
+                  <td className="mc-actions">
                     <div style={{ display: 'flex', gap: '0.5rem' }}>
                       <Button variant="icon" onClick={() => handleOpen(income)}><Edit2 size={16} /></Button>
                       <Button variant="icon" onClick={() => handleDelete(income)}><Trash2 size={16} color="var(--danger-color)" /></Button>
