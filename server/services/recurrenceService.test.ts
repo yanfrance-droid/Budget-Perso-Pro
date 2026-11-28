@@ -496,4 +496,105 @@ describe('recurrenceService - Propagation et Suppression sécurisée (CRITIQUE-0
       expect(txs.length).toBe(0);
     });
   });
+
+  describe('Correctif Récurrences Zombies (null vs undefined)', () => {
+    it('cycle complet : créer → désactiver durablement → ignorer undefined → réactiver durablement avec null sur M+1/M+2', () => {
+      // 1. Création du modèle et matérialisation sur M (2026-11), M+1 (2026-12), M+2 (2027-01)
+      const tpl = saveRecurrenceTemplate(db, {
+        label: 'Box Fibre',
+        type: 'fixed_expense',
+        amount: 45,
+        recurrenceDay: 5,
+        startDate: '2026-11',
+        accountId: 'acc1'
+      });
+      syncRollingHorizon(db, '2026-11', 0, 2, '2026-11');
+
+      expect(getTransactions(db, { month: '2026-11' }).find(t => t.templateId === tpl.id)?.status).toBe('planned');
+      expect(getTransactions(db, { month: '2026-12' }).find(t => t.templateId === tpl.id)?.status).toBe('planned');
+      expect(getTransactions(db, { month: '2027-01' }).find(t => t.templateId === tpl.id)?.status).toBe('planned');
+
+      // 2. Désactivation durable à partir de 2026-11 -> M, M+1 et M+2 passent à 'disabled'
+      saveRecurrenceTemplate(db, {
+        id: tpl.id,
+        isActive: false,
+        disabledFromMonth: '2026-11'
+      });
+
+      const tplAfterDisable = db.prepare('SELECT isActive, disabledFromMonth FROM recurrence_templates WHERE id = ?').get(tpl.id) as any;
+      expect(tplAfterDisable.isActive).toBe(0);
+      expect(tplAfterDisable.disabledFromMonth).toBe('2026-11');
+      expect(getTransactions(db, { month: '2026-11' }).find(t => t.templateId === tpl.id)?.status).toBe('disabled');
+      expect(getTransactions(db, { month: '2026-12' }).find(t => t.templateId === tpl.id)?.status).toBe('disabled');
+      expect(getTransactions(db, { month: '2027-01' }).find(t => t.templateId === tpl.id)?.status).toBe('disabled');
+
+      // 3. Appel avec disabledFromMonth: undefined -> ne doit PAS effacer disabledFromMonth en base
+      saveRecurrenceTemplate(db, {
+        id: tpl.id,
+        disabledFromMonth: undefined,
+        isActive: true
+      });
+      const tplAfterUndefined = db.prepare('SELECT disabledFromMonth FROM recurrence_templates WHERE id = ?').get(tpl.id) as any;
+      expect(tplAfterUndefined.disabledFromMonth).toBe('2026-11');
+      expect(getTransactions(db, { month: '2026-12' }).find(t => t.templateId === tpl.id)?.status).toBe('disabled');
+
+      // 4. Réactivation durable explicite avec disabledFromMonth: null -> efface disabledFromMonth = NULL et réactive M+1/M+2
+      saveRecurrenceTemplate(db, {
+        id: tpl.id,
+        disabledFromMonth: null,
+        isActive: true
+      });
+
+      const tplAfterReactivate = db.prepare('SELECT isActive, disabledFromMonth FROM recurrence_templates WHERE id = ?').get(tpl.id) as any;
+      expect(tplAfterReactivate.isActive).toBe(1);
+      expect(tplAfterReactivate.disabledFromMonth).toBeNull();
+      expect(getTransactions(db, { month: '2026-12' }).find(t => t.templateId === tpl.id)?.status).toBe('planned');
+      expect(getTransactions(db, { month: '2027-01' }).find(t => t.templateId === tpl.id)?.status).toBe('planned');
+
+      // Sync horizon post-réactivation conserve M+1/M+2 actifs
+      syncRollingHorizon(db, '2026-11', 0, 2, '2026-11');
+      expect(getTransactions(db, { month: '2026-12' }).find(t => t.templateId === tpl.id)?.status).toBe('planned');
+      expect(getTransactions(db, { month: '2027-01' }).find(t => t.templateId === tpl.id)?.status).toBe('planned');
+    });
+
+    it('saveTransaction écrase templateId et recurrenceDay à NULL quand null est explicitement envoyé (sans toucher si undefined)', () => {
+      const tpl = saveRecurrenceTemplate(db, {
+        label: 'Salaire',
+        type: 'income',
+        amount: 2800,
+        recurrenceDay: 28,
+        startDate: '2026-11',
+        accountId: 'acc1'
+      });
+
+      const tx = saveTransaction(db, {
+        date: '2026-11-28',
+        type: 'income',
+        amount: 2800,
+        status: 'cleared',
+        accountId: 'acc1',
+        label: 'Salaire',
+        templateId: tpl.id,
+        recurrenceDay: 28
+      });
+
+      // undefined ne modifie pas les valeurs existantes
+      const afterUndef = saveTransaction(db, {
+        id: tx.id,
+        templateId: undefined,
+        recurrenceDay: undefined
+      });
+      expect(afterUndef.templateId).toBe(tpl.id);
+      expect(afterUndef.recurrenceDay).toBe(28);
+
+      // null écrase bien à NULL en base SQLite
+      const afterNull = saveTransaction(db, {
+        id: tx.id,
+        templateId: null,
+        recurrenceDay: null
+      });
+      expect(afterNull.templateId).toBeNull();
+      expect(afterNull.recurrenceDay).toBeNull();
+    });
+  });
 });

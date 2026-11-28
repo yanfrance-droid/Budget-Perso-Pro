@@ -201,13 +201,15 @@ export default function Incomes() {
         await serverData.saveTransaction({
           ...formData,
           id: editingId,
-          templateId: undefined,
-          recurrenceDay: undefined,
+          templateId: null as any,
+          recurrenceDay: null as any,
+          deleted_at: null,
           amount: finalAmount,
           date: formData.date || new Date().toISOString().split('T')[0],
           type: 'income',
           isCustomized: false
         });
+        await serverData.refreshAll();
       }
       setIsModalOpen(false);
       setEditingId(null);
@@ -279,11 +281,14 @@ export default function Incomes() {
             await serverData.saveTransaction({
               ...formData,
               id: editingId,
-              templateId: undefined,
+              templateId: null as any,
+              recurrenceDay: null as any,
+              deleted_at: null,
               amount: finalAmount,
               date: formData.date || new Date().toISOString().split('T')[0],
               type: 'income'
             });
+            await serverData.refreshAll();
           }
         } catch (err: any) {
           console.error("Erreur lors de l'arrêt de la récurrence:", err);
@@ -350,7 +355,8 @@ export default function Incomes() {
             amount: finalAmount,
             id: editingId,
             type: 'income',
-            recurrenceDay: isRecurring ? safeDay : undefined,
+            templateId: isRecurring ? formData.templateId : (null as any),
+            recurrenceDay: isRecurring ? safeDay : (null as any),
             isCustomized: false
           } as Transaction;
 

@@ -1,8 +1,8 @@
 # Base de Connaissance Vivante — Personal Budget Pro (`PROJECT_KNOWLEDGE.md`)
 
 > **Document de référence absolu du projet**  
-> **Dernière mise à jour :** 2026-11-27 (Version 1.8.2 — Assainissement Idempotent des Enveloppes Variables & Dépenses Ponctuelles)  
-> **Statut QA :** 71 suites de tests Vitest, 680 tests au vert (100 % passants).
+> **Dernière mise à jour :** 2026-11-28 (Version 1.8.3 — Correctif Récurrences Zombies : `null` vs `undefined` & Synchronisation `refreshAll()`)  
+> **Statut QA :** 71 suites de tests Vitest, 687 tests au vert (100 % passants).
 
 ---
 
@@ -230,10 +230,17 @@ Placé à la racine du dépôt, ce script Bash interactif s'exécute avec les pr
 > 14. **Sanctuarisation des modèles de récurrence désactivés :** Les 30 modèles de récurrence (incluant les charges variables désactivées comme *Axa scolaire* et *Axa trotinette*) sont des contrats légitimes. Le Doctor et le Healer ne doivent JAMAIS purger ou altérer les transactions rattachées à des modèles désactivés.
 > 15. **Interdiction de réassignation aveugle :** Ne jamais coder de réassignation automatique d'une transaction sans compte valide vers un compte par défaut (`ANOM-04`, `ANOM-05`). Un choix explicite de compte cible par l'utilisateur est strictement requis pour préserver l'intégrité comptable.
 > 12. **Suppression atomique en 1 clic sur résiliation (Choix 2) :** Lorsqu'un contrat est résilié à partir du mois sélectionné $M$, l'occurrence du mois $M$ doit disparaître immédiatement de l'écran en un seul clic (via soft-delete `deleted_at = now, templateId = NULL` si déjà `cleared`/`pending`). Cela évite le bug du double-clic et garantit qu'une seule action Undo est générée par suppression.
+> 16. **Sérialisation JSON `null` vs `undefined` sur les récurrences et détachements :** `JSON.stringify` omet toute propriété valant `undefined`. Pour effacer en SQLite `disabledFromMonth` lors d'une réactivation durable (`saveRecurrenceTemplate`) ou `templateId` / `recurrenceDay` lors du passage en ponctuel (`saveTransaction`), le frontend doit impérativement envoyer `null` explicite (et le backend distinguer `null` de `undefined`), complété par `await serverData.refreshAll()` et `npm run build` (puisque `node server/index.ts` sert `dist/`).
 
 ---
 
 ## 7. Historique Récent des Versions Majeures
+
+- **v1.8.3 :** Correctif « Récurrences Zombies » (`null` vs `undefined`), Synchronisation `refreshAll()` & Test d'Intégration API HTTP (`server/services/recurrenceService.ts`, `server/services/transactionService.ts`, `src/pages/FixedExpenses.tsx`, `src/pages/VariableExpenses.tsx`, `src/pages/Savings.tsx`, `src/pages/Incomes.tsx`, `server/serverIntegration.test.ts`) :
+  - *Réactivation durable des charges fixes, variables & épargne (`FixedExpenses.tsx`, `VariableExpenses.tsx`, `Savings.tsx`, `recurrenceService.ts`) :* Envoi explicite de `disabledFromMonth: null` (jamais `undefined`) lors d'une réactivation pour « ce mois et tous les mois futurs ». Côté serveur, `saveRecurrenceTemplate` distingue `null` (remet `disabledFromMonth = NULL` en base et repasse les occurrences futures `disabled` de `M..M+12` à `'planned'` avec `isCustomized = 0`) de `undefined` (conservation de l'existant).
+  - *Désactivation durable de l'épargne & synchronisation UI (`Savings.tsx`, `FixedExpenses.tsx`, `VariableExpenses.tsx`) :* `Savings.tsx` envoie désormais `disabledFromMonth: selectedMonth` lors d'une désactivation durable afin de désactiver aussi les échéances `M+1..M+12` pré-générées ; ajout de `await serverData.refreshAll()` dans les parcours de désactivation et réactivation durables pour synchroniser immédiatement l'état React des mois futurs sans rechargement F5.
+  - *Arrêt de récurrence / passage en ponctuel (`Incomes.tsx`, `VariableExpenses.tsx`, `transactionService.ts`) :* Envoi explicite de `templateId: null` et `recurrenceDay: null`, et écrasement effectif à `NULL` dans `saveTransaction` lorsque `null` est reçu (au lieu de conserver `existing.*`).
+  - *Build `dist/` & Tests Vitest :* Recompilation du bundle `dist/` servi par `node server/index.ts` et ajout des tests unitaires et d'intégration HTTP (`apiClient` → `createServer(db)`) ; 71 suites Vitest, 687 tests au vert (100 % passants).
 
 - **v1.8.2 :** Assainissement Idempotent des Enveloppes Variables, Découplage Dépenses Ponctuelles vs Récurrentes et Nettoyage SQLite (`src/pages/VariableExpenses.tsx`, `server/db.ts`, `server/cleanupParasiteVariableTemplates.test.ts`) :
   - *Distinction Dépenses Ponctuelles vs Modèles Récurrents (`src/pages/VariableExpenses.tsx`) :* Ajout d'une case à cocher explicite *« Répéter tous les mois (Abonnement ou Enveloppe récurrente) »* (décochée par défaut). L'enregistrement d'un ticket de caisse ou d'une dépense ponctuelle (ex: carburant, dépense imprévue) crée désormais une transaction standard isolée (`templateId: null`, `recurrenceDay: null`) sans aucun modèle persistant et sans projeter de charges parasites sur les mois futurs.

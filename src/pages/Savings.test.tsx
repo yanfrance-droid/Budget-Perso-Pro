@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
 import Savings from './Savings';
 
 let mockSavings: any[] = [];
@@ -1271,6 +1271,84 @@ describe('Savings component - Clôture et suppression de comptes d\'épargne', (
 
     expect(mockSaveTransaction).not.toHaveBeenCalled();
     alertMock.mockRestore();
+  });
+
+  it('33. Récurrence épargne : envoie disabledFromMonth sur désactivation durable et disabledFromMonth: null sur réactivation durable', async () => {
+    const now = new Date();
+    const curMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+    mockRecurrenceTemplates = [{
+      id: 'tpl-sav-1',
+      type: 'transfer',
+      amount: 200,
+      recurrenceDay: 10,
+      accountId: 'acc-courant',
+      destinationAccountId: 'acc-livret',
+      startDate: curMonth,
+      isActive: true
+    }];
+
+    mockAllTransactions = [{
+      id: 'tx-sav-1',
+      date: `${curMonth}-10`,
+      type: 'transfer',
+      amount: 200,
+      status: 'planned',
+      accountId: 'acc-courant',
+      destinationAccountId: 'acc-livret',
+      categoryId: 'cat-sav-1',
+      templateId: 'tpl-sav-1',
+      recurrenceDay: 10,
+      notes: 'Livret mensuel'
+    }];
+
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+
+    const { rerender } = render(<Savings />);
+
+    // 1. Désactivation durable via le sélecteur de statut (StatusBadgeSelect)
+    fireEvent.click(screen.getByTitle('Cliquer pour changer le statut'));
+    const dropdown1 = document.querySelector('.status-badge-dropdown') as HTMLElement;
+    expect(dropdown1).not.toBeNull();
+    fireEvent.click(within(dropdown1).getByText('Annulé'));
+
+    await waitFor(() => {
+      expect(mockSaveRecurrenceTemplate).toHaveBeenCalledWith(expect.objectContaining({
+        id: 'tpl-sav-1',
+        isActive: false,
+        disabledFromMonth: curMonth
+      }));
+    });
+
+    // 2. Réactivation durable depuis l'état disabled -> doit envoyer disabledFromMonth: null
+    mockSaveRecurrenceTemplate.mockClear();
+    mockRecurrenceTemplates = [{
+      ...mockRecurrenceTemplates[0],
+      isActive: false,
+      disabledFromMonth: curMonth
+    }];
+    mockAllTransactions = [{
+      ...mockAllTransactions[0],
+      status: 'disabled'
+    }];
+
+    rerender(<Savings />);
+
+    fireEvent.click(screen.getByTitle('Cliquer pour changer le statut'));
+    const dropdown2 = document.querySelector('.status-badge-dropdown') as HTMLElement;
+    expect(dropdown2).not.toBeNull();
+    fireEvent.click(within(dropdown2).getByText('Prévu'));
+
+    await waitFor(() => {
+      const payload = mockSaveRecurrenceTemplate.mock.calls[0]?.[0];
+      expect(payload).toBeDefined();
+      expect(payload.id).toBe('tpl-sav-1');
+      expect(payload.isActive).toBe(true);
+      expect('disabledFromMonth' in payload).toBe(true);
+      expect(payload.disabledFromMonth).toBeNull();
+    });
+
+    confirmSpy.mockRestore();
   });
 });
 

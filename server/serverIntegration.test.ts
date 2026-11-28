@@ -636,6 +636,81 @@ describe('Server & API Integration - SQLite Centralized Backend', () => {
       const janTx = txs.find(t => t.templateId === tpl.id && t.date === '2027-01-31');
       expect(janTx?.status).toBe('disabled');
     });
+
+    it('reproduit le flux API complet TEST ZOMBIE 2 : création nov -> désactivation durable nov -> réactivation durable nov -> décembre actif', async () => {
+      const acc = await apiClient.accounts.save({
+        name: 'Compte Courant',
+        type: 'checking',
+        initialBalance: 5000,
+        referenceDate: '2026-10-01'
+      });
+
+      // 1. Création de la charge fixe récurrente en novembre 2026
+      const tpl = await apiClient.recurrence.save({
+        type: 'fixed_expense',
+        label: 'TEST ZOMBIE 2',
+        amount: 50,
+        accountId: acc.id,
+        recurrenceDay: 15,
+        startDate: '2026-11',
+        isActive: true
+      });
+
+      const novCreated = await apiClient.transactions.save({
+        type: 'fixed_expense',
+        label: 'TEST ZOMBIE 2',
+        amount: 50,
+        accountId: acc.id,
+        date: '2026-11-15',
+        recurrenceDay: 15,
+        templateId: tpl.id,
+        status: 'planned'
+      });
+      expect(novCreated.status).toBe('planned');
+
+      // 2. Matérialisation de l'horizon glissant (décembre 2026, janvier 2027, ...)
+      await apiClient.recurrence.syncRollingHorizon('2026-11', 0, 12);
+
+      let txs = await apiClient.transactions.get();
+      expect(txs.find(t => t.templateId === tpl.id && t.date === '2026-11-15')?.status).toBe('planned');
+      expect(txs.find(t => t.templateId === tpl.id && t.date === '2026-12-15')?.status).toBe('planned');
+
+      // 3. Désactivation durable depuis novembre ("ce mois et tous les mois futurs")
+      const disabledTpl = await apiClient.recurrence.save({
+        ...tpl,
+        disabledFromMonth: '2026-11'
+      });
+      expect(disabledTpl.disabledFromMonth).toBe('2026-11');
+      await apiClient.transactions.updateStatus(novCreated.id, 'disabled');
+
+      txs = await apiClient.transactions.get();
+      expect(txs.find(t => t.templateId === tpl.id && t.date === '2026-11-15')?.status).toBe('disabled');
+      expect(txs.find(t => t.templateId === tpl.id && t.date === '2026-12-15')?.status).toBe('disabled');
+      expect(txs.find(t => t.templateId === tpl.id && t.date === '2027-01-15')?.status).toBe('disabled');
+
+      // 4. Réactivation durable depuis novembre (envoie explicitement disabledFromMonth: null et isActive: true)
+      const reactivatedTpl = await apiClient.recurrence.save({
+        ...disabledTpl,
+        disabledFromMonth: null,
+        isActive: true
+      });
+      expect(reactivatedTpl.disabledFromMonth).toBeNull();
+      expect(reactivatedTpl.isActive).toBe(true);
+
+      await apiClient.transactions.updateStatus(novCreated.id, 'planned');
+      await apiClient.recurrence.generate('2026-12');
+
+      // 5. Vérification en base via GET /api/transactions et GET /api/recurrence-templates
+      const allTemplates = await apiClient.recurrence.getAll();
+      const persistedTpl = allTemplates.find(t => t.id === tpl.id);
+      expect(persistedTpl?.disabledFromMonth).toBeNull();
+      expect(persistedTpl?.isActive).toBe(true);
+
+      txs = await apiClient.transactions.get();
+      expect(txs.find(t => t.templateId === tpl.id && t.date === '2026-11-15')?.status).toBe('planned');
+      expect(txs.find(t => t.templateId === tpl.id && t.date === '2026-12-15')?.status).toBe('planned');
+      expect(txs.find(t => t.templateId === tpl.id && t.date === '2027-01-15')?.status).toBe('planned');
+    });
   });
 
   describe('5. Réglages du tableau de bord centralisés (SQLite)', () => {

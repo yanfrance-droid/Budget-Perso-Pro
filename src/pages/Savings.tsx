@@ -792,19 +792,27 @@ export default function Savings() {
             "• Cliquez sur Annuler pour DÉSACTIVER POUR CE MOIS UNIQUEMENT (ponctuel)."
           );
           if (isDurable) {
-            await serverData.saveRecurrenceTemplate({ id: saving.templateId, isActive: false });
+            await serverData.saveRecurrenceTemplate({
+              id: saving.templateId,
+              isActive: false,
+              disabledFromMonth: selectedMonth
+            });
           }
           await serverData.saveTransaction({
             id: saving.id,
             status: 'disabled',
             isCustomized: true
           });
+          if (isDurable) {
+            await serverData.refreshAll();
+          }
         } else {
           await serverData.updateTransactionStatus(saving.id, 'disabled');
         }
         return;
       }
 
+      let reactivatedDurably = false;
       if (saving.status === 'disabled' && newStatus !== 'disabled') {
         if (saving.templateId) {
           const tpl = serverData.recurrenceTemplates.find(t => t.id === saving.templateId);
@@ -815,13 +823,21 @@ export default function Savings() {
               "• Cliquez sur Annuler pour RÉACTIVER UNIQUEMENT POUR CE MOIS (les mois suivants resteront désactivés)."
             );
             if (isDurable) {
-              await serverData.saveRecurrenceTemplate({ id: saving.templateId, isActive: true });
+              await serverData.saveRecurrenceTemplate({
+                id: saving.templateId,
+                disabledFromMonth: null as any,
+                isActive: true
+              });
+              reactivatedDurably = true;
             }
           }
         }
       }
 
       await serverData.updateTransactionStatus(saving.id, newStatus as any);
+      if (reactivatedDurably) {
+        await serverData.refreshAll();
+      }
     }
   };
 

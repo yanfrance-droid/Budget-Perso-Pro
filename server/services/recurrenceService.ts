@@ -16,7 +16,7 @@ export interface RecurrenceTemplateData {
   startDate: string; // YYYY-MM
   endDate?: string;   // YYYY-MM
   isActive?: boolean;
-  disabledFromMonth?: string;
+  disabledFromMonth?: string | null;
   createdAt?: string;
   updatedAt?: string;
   payerId?: string;
@@ -167,6 +167,25 @@ export function saveRecurrenceTemplate(db: DatabaseSync, data: Partial<Recurrenc
         WHERE templateId = ? AND date >= ? AND status != 'cleared'
       `);
       disableStmt.run(id, fromDate);
+    } else if (
+      data.disabledFromMonth === null &&
+      isActive === 1 &&
+      existing &&
+      (Boolean(existing.disabledFromMonth) || !existing.isActive)
+    ) {
+      // Réactivation durable explicite (disabledFromMonth: null) :
+      // Repasser en 'planned' toutes les occurrences futures M+1..M+12 déjà générées qui avaient été désactivées
+      const sysMonth = getSystemCurrentMonth();
+      const reactivateStartMonth = existing.disabledFromMonth && existing.disabledFromMonth > sysMonth
+        ? existing.disabledFromMonth
+        : sysMonth;
+      const fromDate = `${reactivateStartMonth}-01`;
+      const reactivateStmt = db.prepare(`
+        UPDATE transactions
+        SET status = 'planned', isCustomized = 0
+        WHERE templateId = ? AND deleted_at IS NULL AND status = 'disabled' AND date >= ?
+      `);
+      reactivateStmt.run(id, fromDate);
     }
 
     // Mise à jour automatique des occurrences non pointées et non personnalisées

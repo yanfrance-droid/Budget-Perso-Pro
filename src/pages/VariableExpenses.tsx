@@ -188,6 +188,7 @@ export default function VariableExpenses() {
           }
         }
         await serverData.updateTransactionStatus(exp.id, 'disabled');
+        await serverData.refreshAll();
       }
     } else if (deactivateChoiceModal.source === 'form' && editingId && deactivateChoiceModal.pendingFormData) {
       const { formData: pendingData, date, amount, recurrenceDay } = deactivateChoiceModal.pendingFormData;
@@ -210,6 +211,7 @@ export default function VariableExpenses() {
           status: 'disabled',
           isCustomized: true
         });
+        await serverData.refreshAll();
       }
       setIsModalOpen(false);
     }
@@ -271,11 +273,14 @@ export default function VariableExpenses() {
             if (isDurable) {
               await serverData.saveRecurrenceTemplate({
                 ...tpl,
-                disabledFromMonth: undefined,
+                disabledFromMonth: null as any,
                 isActive: true
               });
             }
             await serverData.updateTransactionStatus(expense.id, newStatus as any);
+            if (isDurable) {
+              await serverData.refreshAll();
+            }
             return;
           }
         }
@@ -355,8 +360,8 @@ export default function VariableExpenses() {
               id: editingId,
               date: realDate,
               amount: finalAmount,
-              templateId: undefined,
-              recurrenceDay: undefined,
+              templateId: null as any,
+              recurrenceDay: null as any,
               isCustomized: true,
               type: 'variable_expense'
             });
@@ -377,7 +382,7 @@ export default function VariableExpenses() {
                 if (isDurable) {
                   await serverData.saveRecurrenceTemplate({
                     ...tpl,
-                    disabledFromMonth: undefined,
+                    disabledFromMonth: null as any,
                     isActive: true
                   });
                 }
@@ -389,6 +394,9 @@ export default function VariableExpenses() {
                   recurrenceDay: safeDay,
                   isCustomized: true
                 });
+                if (isDurable) {
+                  await serverData.refreshAll();
+                }
               }
             } else {
               if (serverData) {
@@ -478,8 +486,8 @@ export default function VariableExpenses() {
             id: editingId,
             date: realDate,
             amount: finalAmount,
-            templateId: undefined,
-            recurrenceDay: undefined,
+            templateId: null as any,
+            recurrenceDay: null as any,
             type: 'variable_expense'
           });
         }

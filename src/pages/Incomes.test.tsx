@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import Incomes from './Incomes';
 
 let mockIncomes: any[] = [];
@@ -9,6 +9,9 @@ let mockLoans: any[] = [];
 let mockCategories: any[] = [];
 let mockAccounts: any[] = [];
 let mockIsLoading = false;
+const mockSaveTransaction = vi.fn().mockImplementation(async (item: any) => item);
+const mockDeleteRecurrenceTemplate = vi.fn().mockResolvedValue(undefined);
+const mockRefreshAll = vi.fn().mockResolvedValue(undefined);
 
 vi.mock('../contexts/ServerDataContext', () => ({
   useServerDataOptional: () => {
@@ -20,13 +23,13 @@ vi.mock('../contexts/ServerDataContext', () => ({
       transactions: mockAllTransactions.length > 0 ? mockAllTransactions : mockIncomes,
       incomePayers: [],
       recurrenceTemplates: [],
-      saveTransaction: vi.fn(),
+      saveTransaction: mockSaveTransaction,
       saveRecurrenceTemplate: vi.fn(),
       deleteTransaction: vi.fn(),
-      deleteRecurrenceTemplate: vi.fn(),
+      deleteRecurrenceTemplate: mockDeleteRecurrenceTemplate,
       saveCategory: vi.fn(),
       generateMonthlyOccurrences: vi.fn().mockResolvedValue({ success: true }),
-      refreshAll: vi.fn(),
+      refreshAll: mockRefreshAll,
     };
   }
 }));
@@ -35,6 +38,8 @@ describe('Incomes component - Reste à vivre brut théorique', () => {
   const currentMonth = new Date().toISOString().slice(0, 7);
 
   beforeEach(() => {
+    cleanup();
+    vi.clearAllMocks();
     mockCategories = [{ id: 'cat-inc-1', name: 'Salaire', type: 'income' }];
     mockAccounts = [{ id: 'acc-1', name: 'Courant' }];
     mockIncomes = [];
@@ -140,5 +145,69 @@ describe('Incomes component - Reste à vivre brut théorique', () => {
     expect(kpiValuesB[0]).toContain('200,00');
     expect(kpiValuesB[3]).toContain('2');
     expect(kpiValuesB[3]).toContain('000,00');
+  });
+
+  it('arrêt de récurrence et basculement en ponctuel envoient explicitement templateId: null et recurrenceDay: null', async () => {
+    const now = new Date();
+    const curMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+    mockIncomes = [{
+      id: 'inc-rec-1',
+      date: `${curMonth}-28`,
+      type: 'income',
+      amount: 2800,
+      status: 'cleared',
+      categoryId: 'cat-inc-1',
+      accountId: 'acc-1',
+      label: 'Salaire',
+      templateId: 'tpl-inc-1',
+      recurrenceDay: 28,
+      deleted_at: null
+    }];
+    mockAllTransactions = [...mockIncomes];
+
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+
+    const { container, rerender } = render(<Incomes />);
+
+    // 1. Arrêt via bouton "Arrêter la récurrence"
+    const iconBtns1 = container.querySelectorAll('button.btn-icon');
+    fireEvent.click(iconBtns1[0]);
+    fireEvent.click(screen.getByRole('button', { name: /Arrêter la récurrence/i }));
+
+    await waitFor(() => {
+      expect(mockDeleteRecurrenceTemplate).toHaveBeenCalledWith('tpl-inc-1', `${curMonth}-01`);
+      const txPayload = mockSaveTransaction.mock.calls[0]?.[0];
+      expect(txPayload).toBeDefined();
+      expect(txPayload.templateId).toBeNull();
+      expect(txPayload.recurrenceDay).toBeNull();
+      expect(txPayload.deleted_at).toBeNull();
+      const serialized = JSON.parse(JSON.stringify(txPayload));
+      expect(serialized.templateId).toBeNull();
+      expect(serialized.recurrenceDay).toBeNull();
+    });
+
+    // 2. Basculement radio Récurrent -> Ponctuel puis Enregistrer
+    mockSaveTransaction.mockClear();
+    mockDeleteRecurrenceTemplate.mockClear();
+    rerender(<Incomes />);
+
+    const iconBtns2 = container.querySelectorAll('button.btn-icon');
+    fireEvent.click(iconBtns2[0]);
+    fireEvent.click(screen.getByLabelText(/Ponctuel \(date unique\)/i));
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+
+    await waitFor(() => {
+      expect(mockDeleteRecurrenceTemplate).toHaveBeenCalledWith('tpl-inc-1', `${curMonth}-01`);
+      const txPayload = mockSaveTransaction.mock.calls[0]?.[0];
+      expect(txPayload).toBeDefined();
+      expect(txPayload.templateId).toBeNull();
+      expect(txPayload.recurrenceDay).toBeNull();
+      const serialized = JSON.parse(JSON.stringify(txPayload));
+      expect(serialized.templateId).toBeNull();
+      expect(serialized.recurrenceDay).toBeNull();
+    });
+
+    confirmSpy.mockRestore();
   });
 });

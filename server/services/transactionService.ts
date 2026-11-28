@@ -12,7 +12,7 @@ export interface TransactionData {
   id?: string;
   date: string; // YYYY-MM-DD
   expectedDate?: string;
-  recurrenceDay?: number;
+  recurrenceDay?: number | null;
   type: string;
   amount: number;
   status: 'planned' | 'pending' | 'cleared' | 'disabled';
@@ -25,7 +25,7 @@ export interface TransactionData {
   paymentMethod?: string;
   checkNumber?: string;
   amortizedCapital?: number;
-  templateId?: string;
+  templateId?: string | null;
   isCustomized?: boolean;
   isReconstituted?: boolean;
   payerId?: string;
@@ -123,7 +123,9 @@ export function saveTransaction(db: DatabaseSync, data: Partial<TransactionData>
 
     const type = data.type ?? existing?.type ?? 'variable_expense';
     const expectedDate = data.expectedDate !== undefined ? (data.expectedDate || null) : (existing?.expectedDate ?? null);
-    const recurrenceDay = data.recurrenceDay !== undefined ? (Number(data.recurrenceDay) || null) : (existing?.recurrenceDay ?? null);
+    const recurrenceDay = data.recurrenceDay === null
+      ? null
+      : (data.recurrenceDay !== undefined ? (Number(data.recurrenceDay) || null) : (existing?.recurrenceDay ?? null));
     const destinationAccountId = data.destinationAccountId !== undefined ? (data.destinationAccountId || null) : (existing?.destinationAccountId ?? null);
     const categoryId = data.categoryId !== undefined ? (data.categoryId || null) : (existing?.categoryId ?? null);
     const linkedId = data.linkedId !== undefined ? (data.linkedId || null) : (existing?.linkedId ?? (data as any)?.loanId ?? null);
@@ -170,7 +172,9 @@ export function saveTransaction(db: DatabaseSync, data: Partial<TransactionData>
       }
     }
 
-    const templateId = data.templateId !== undefined ? (data.templateId || null) : (existing?.templateId ?? null);
+    const templateId = data.templateId === null
+      ? null
+      : (data.templateId !== undefined ? (data.templateId || null) : (existing?.templateId ?? null));
     const isCustomized = (data.isCustomized !== undefined ? data.isCustomized : existing?.isCustomized) ? 1 : 0;
     const isReconstituted = (data.isReconstituted !== undefined ? data.isReconstituted : existing?.isReconstituted) ? 1 : 0;
     const payerId = data.payerId !== undefined ? (data.payerId || null) : (existing?.payerId ?? null);

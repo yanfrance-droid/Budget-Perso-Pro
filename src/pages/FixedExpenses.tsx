@@ -275,6 +275,7 @@ export default function FixedExpenses() {
           }
         }
         await serverData.updateTransactionStatus(exp.id, 'disabled');
+        await serverData.refreshAll();
       }
     } else if (deactivateChoiceModal.source === 'form' && editingId && deactivateChoiceModal.pendingFormData) {
       const { formData: pendingData, date, amount, recurrenceDay } = deactivateChoiceModal.pendingFormData;
@@ -297,6 +298,7 @@ export default function FixedExpenses() {
           status: 'disabled',
           isCustomized: true
         });
+        await serverData.refreshAll();
       }
       setIsModalOpen(false);
     }
@@ -358,11 +360,14 @@ export default function FixedExpenses() {
             if (isDurable) {
               await serverData.saveRecurrenceTemplate({
                 ...tpl,
-                disabledFromMonth: undefined,
+                disabledFromMonth: null as any,
                 isActive: true
               });
             }
             await serverData.updateTransactionStatus(expense.id, newStatus as any);
+            if (isDurable) {
+              await serverData.refreshAll();
+            }
             return;
           }
         }
@@ -448,7 +453,7 @@ export default function FixedExpenses() {
               if (isDurable) {
                 await serverData.saveRecurrenceTemplate({
                   ...tpl,
-                  disabledFromMonth: undefined,
+                  disabledFromMonth: null as any,
                   isActive: true
                 });
               }
@@ -460,6 +465,9 @@ export default function FixedExpenses() {
                 recurrenceDay: safeDay,
                 isCustomized: true
               });
+              if (isDurable) {
+                await serverData.refreshAll();
+              }
             }
           } else {
             if (serverData) {
