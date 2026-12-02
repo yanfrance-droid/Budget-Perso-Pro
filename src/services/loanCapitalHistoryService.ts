@@ -77,6 +77,50 @@ export function getEffectiveLoanEndMonth(loan: Loan): string | null {
 }
 
 /**
+ * Décale un mois AAAA-MM de `delta` mois (positif ou négatif).
+ */
+export function shiftMonth(month: string, delta: number): string {
+  const [y, m] = month.split('-').map(Number);
+  const total = y * 12 + (m - 1) + delta;
+  const ny = Math.floor(total / 12);
+  const nm = (total % 12) + 1;
+  return `${ny}-${String(nm).padStart(2, '0')}`;
+}
+
+/**
+ * Reconstitue le capital restant dû d'un prêt à la fin d'un mois passé (après l'échéance de ce mois),
+ * à rebours depuis le capital restant dû actuel de la fiche (`remainingCapital`, à jour au mois courant).
+ * On réintègre le capital amorti (`amortizedCapital`) de chaque échéance pointée postérieure au mois cible.
+ * Une échéance pointée sans `amortizedCapital` n'a jamais été déduite du capital côté serveur : elle compte pour 0.
+ * Fonction pure : ne modifie ni le prêt ni les transactions.
+ */
+export function reconstructLoanCapitalAtMonth(
+  loan: Loan,
+  clearedLoanPayments: Transaction[],
+  targetMonth: string,
+  currentMonth: string
+): number {
+  let cap = Number(loan.remainingCapital) || 0;
+  clearedLoanPayments.forEach(t => {
+    if (t.linkedId !== loan.id || t.type !== 'loan_payment' || t.status !== 'cleared') return;
+    const txMonth = t.date.substring(0, 7);
+    if (txMonth > targetMonth && txMonth <= currentMonth) {
+      const amortized = t.amortizedCapital !== undefined && t.amortizedCapital !== null ? Number(t.amortizedCapital) : 0;
+      if (!isNaN(amortized)) cap += amortized;
+    }
+  });
+  const initial = Number(loan.initialAmount) || 0;
+  if (initial > 0) cap = Math.min(initial, cap);
+  return Math.round(cap * 100) / 100;
+}
+
+/**
+ * Tolérance (en euros) en deçà de laquelle un écart entre relevé réel et fiches n'est pas signalé
+ * (arrondis bancaires et reconstitution mois par mois).
+ */
+export const DISCREPANCY_TOLERANCE_EUR = 5;
+
+/**
  * Détermine si un prêt est actif et admissible pour un mois cible donné.
  * Règle stricte :
  * - Prêt archivé -> exclu
@@ -106,7 +150,9 @@ export function isLoanEligibleForMonth(loan: Loan, targetMonth: string): boolean
  */
 export function checkLastHistoricalDiscrepancy(
   historyRecords?: LoanCapitalRecordInput[],
-  loans?: Loan[]
+  loans?: Loan[],
+  transactions?: Transaction[],
+  currentMonth?: string
 ): DiscrepancyReport | null {
   if (!historyRecords || historyRecords.length === 0) return null;
 
@@ -114,13 +160,32 @@ export function checkLastHistoricalDiscrepancy(
   const lastRecord = sorted[sorted.length - 1];
   const lastMonth = lastRecord.month;
 
-  const eligibleLoans = (loans || []).filter(l => isLoanEligibleForMonth(l, lastMonth));
+  // Si le dernier relevé est antérieur au mois courant, les fiches ont continué à s'amortir depuis :
+  // on compare alors le relevé au capital des fiches reconstitué à la date du relevé (et non au capital du jour).
+  const useReconstruction = Boolean(transactions && currentMonth && lastMonth < currentMonth);
+  const clearedLoanPayments = useReconstruction
+    ? (transactions || []).filter(t => t.type === 'loan_payment' && t.status === 'cleared')
+    : [];
+  const capitalAtLastMonth = (l: Loan): number => useReconstruction
+    ? reconstructLoanCapitalAtMonth(l, clearedLoanPayments, lastMonth, currentMonth!)
+    : Number(l.remainingCapital) || 0;
+
+  const eligibleLoans = (loans || []).filter(l => {
+    if (!useReconstruction) return isLoanEligibleForMonth(l, lastMonth);
+    if (l.isArchived) return false;
+    if ((l as any).status === 'disabled' || (l as any).isActive === false) return false;
+    const startMonth = l.startDate ? l.startDate.substring(0, 7) : null;
+    if (startMonth && lastMonth < startMonth) return false;
+    const effectiveEnd = getEffectiveLoanEndMonth(l);
+    if (effectiveEnd && lastMonth > effectiveEnd) return false;
+    return capitalAtLastMonth(l) > 0;
+  });
 
   let realEstateSum = 0;
   let consumerSum = 0;
 
   eligibleLoans.forEach(l => {
-    const cap = Number(l.remainingCapital) || 0;
+    const cap = capitalAtLastMonth(l);
     if (l.loanType === 'mortgage') {
       realEstateSum += cap;
     } else {
@@ -134,7 +199,9 @@ export function checkLastHistoricalDiscrepancy(
   const immoDisc = lastImmoReal !== null ? Math.round((realEstateSum - lastImmoReal) * 100) / 100 : null;
   const consoDisc = lastConsoReal !== null ? Math.round((consumerSum - lastConsoReal) * 100) / 100 : null;
 
-  const hasDiscrepancy = (immoDisc !== null && Math.abs(immoDisc) >= 0.01) || (consoDisc !== null && Math.abs(consoDisc) >= 0.01);
+  const hasDiscrepancy =
+    (immoDisc !== null && Math.abs(immoDisc) >= DISCREPANCY_TOLERANCE_EUR) ||
+    (consoDisc !== null && Math.abs(consoDisc) >= DISCREPANCY_TOLERANCE_EUR);
 
   return {
     month: lastMonth,
@@ -330,12 +397,21 @@ export function getLoanCapitalHistory(
       let consumerPay = 0;
 
       activeLoans.forEach(loan => {
-        const isEligible = isLoanEligibleForMonth(loan, nextMonth);
-        if (!isEligible) return;
+        const loanStartMonth = loan.startDate ? loan.startDate.substring(0, 7) : null;
+        // Le mois précédant la 1re échéance, le prêt est déjà débloqué : il compte pour son capital, sans mensualité
+        const isPreFirstInstallment = Boolean(loanStartMonth && nextMonth === shiftMonth(loanStartMonth, -1));
+        if (loanStartMonth && nextMonth < loanStartMonth && !isPreFirstInstallment) return;
 
-        const cap = Number(loan.remainingCapital) || 0;
+        const effectiveEnd = getEffectiveLoanEndMonth(loan);
+        if (effectiveEnd && nextMonth > effectiveEnd) return;
+
+        const cap = reconstructLoanCapitalAtMonth(loan, clearedTxs, nextMonth, effectiveCurrentMonth);
+        if (cap <= 0) return;
+
         const loanMonthPayments = monthPayments.filter(p => p.linkedId === loan.id);
-        const pay = loanMonthPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0) || (Number(loan.monthlyPayment) || 0);
+        const pay = isPreFirstInstallment
+          ? 0
+          : loanMonthPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0) || (Number(loan.monthlyPayment) || 0);
 
         if (loan.loanType === 'mortgage') {
           hasMortgage = true;

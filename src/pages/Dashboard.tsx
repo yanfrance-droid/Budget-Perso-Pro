@@ -28,10 +28,12 @@ import {
 import { 
   getLoanCapitalHistory, 
   getLoanCapitalYearTicks, 
-  checkLastHistoricalDiscrepancy, 
-  type LoanCapitalRecordInput, 
+  checkLastHistoricalDiscrepancy,
+  DISCREPANCY_TOLERANCE_EUR,
+  type LoanCapitalRecordInput,
   type DiscrepancyReport 
 } from '../services/loanCapitalHistoryService';
+import { getSavingsHistory } from '../services/savingsHistoryService';
 import { calculateRealBalance, roundCurrency, estimateLoanPayoffClient } from '../engine/calculations';
 import { apiClient } from '../services/apiClient';
 import { resolvePrimaryAccountId } from '../services/accountPresentation';
@@ -188,11 +190,12 @@ export default function Dashboard() {
 
   // Détection d'un éventuel écart entre le dernier relevé réel et la somme des fiches de prêts
   const discrepancyReport = useMemo<DiscrepancyReport | null>(() => {
-    return checkLastHistoricalDiscrepancy(dbLoanHistory, loans);
-  }, [dbLoanHistory, loans]);
+    return checkLastHistoricalDiscrepancy(dbLoanHistory, loans, transactions, currentMonth);
+  }, [dbLoanHistory, loans, transactions, currentMonth]);
 
   // Historique complet des capitaux restants dus (période complète disponible sans coupure arbitraire)
-  // Relevés historiques réels stricts jusqu'au dernier mois saisi, puis calculs prévisionnels officiels
+  // Relevés historiques réels stricts jusqu'au dernier mois saisi, puis mois écoulés reconstitués
+  // à partir des fiches de crédits et des échéances pointées, jusqu'au mois courant inclus (aucune projection future)
   const loanCapitalHistory = useMemo(() => {
     return getLoanCapitalHistory(loans, transactions, currentMonth, {
       historyRecords: dbLoanHistory
@@ -202,36 +205,12 @@ export default function Dashboard() {
   const loanCapitalTicks = useMemo(() => getLoanCapitalYearTicks(loanCapitalHistory), [loanCapitalHistory]);
 
   // Évolution de l'épargne totale sur les 12 derniers mois (solde réel reconstitué mois par mois)
-  const savingsHistory12 = useMemo(() => {
-    if (!accounts || !transactions) return [];
-    const savingsAccs = accounts.filter(a => a.type === 'savings' && !a.isClosed);
-    if (savingsAccs.length === 0) return [];
-
-    const months: string[] = [];
-    const d = new Date();
-    d.setDate(1);
-
-    for (let i = 11; i >= 0; i--) {
-      const d2 = new Date(d);
-      d2.setMonth(d.getMonth() - i);
-      const year = d2.getFullYear();
-      const month = String(d2.getMonth() + 1).padStart(2, '0');
-      months.push(`${year}-${month}`);
-    }
-
-    return months.map(m => {
-      // Reconstitution du solde réel de chaque compte d'épargne jusqu'au mois m inclus
-      const totalSavingsAtMonth = savingsAccs.reduce((sum, acc) => {
-        const txUpToMonth = transactions.filter(t => t.date && t.date.substring(0, 7) <= m);
-        return sum + calculateRealBalance(acc, txUpToMonth);
-      }, 0);
-
-      return {
-        month: m,
-        totalSavings: Math.round(totalSavingsAtMonth * 100) / 100
-      };
-    });
-  }, [accounts, transactions]);
+  // La courbe démarre au mois de référence des comptes (pas de solde inventé avant leur saisie)
+  // et conserve l'historique des comptes clôturés jusqu'à leur clôture.
+  const savingsHistory12 = useMemo(
+    () => getSavingsHistory(accounts, transactions, currentMonth, 12),
+    [accounts, transactions, currentMonth]
+  );
 
   // Prepare chart data (période glissante indépendante du mois sélectionné sur 12 mois)
   const last6Months = useMemo(() => {
@@ -1864,10 +1843,10 @@ export default function Dashboard() {
             <AlertCircle size={15} style={{ flexShrink: 0 }} />
             <span>
               <strong>Information de raccordement ({formatMonthLabel(discrepancyReport.month)}) :</strong>
-              {discrepancyReport.consumerDiscrepancy !== null && Math.abs(discrepancyReport.consumerDiscrepancy) >= 0.01 && (
+              {discrepancyReport.consumerDiscrepancy !== null && Math.abs(discrepancyReport.consumerDiscrepancy) >= DISCREPANCY_TOLERANCE_EUR && (
                 <> Écart constaté sur les crédits consommation : réel à {formatCurrency(discrepancyReport.consumerHistorical || 0)} vs fiches actives à {formatCurrency(discrepancyReport.consumerLoansSum)} (écart : {discrepancyReport.consumerDiscrepancy > 0 ? '+' : ''}{formatCurrency(discrepancyReport.consumerDiscrepancy)}).</>
               )}
-              {discrepancyReport.realEstateDiscrepancy !== null && Math.abs(discrepancyReport.realEstateDiscrepancy) >= 0.01 && (
+              {discrepancyReport.realEstateDiscrepancy !== null && Math.abs(discrepancyReport.realEstateDiscrepancy) >= DISCREPANCY_TOLERANCE_EUR && (
                 <> Écart constaté sur le prêt immobilier : réel à {formatCurrency(discrepancyReport.realEstateHistorical || 0)} vs fiche active à {formatCurrency(discrepancyReport.realEstateLoansSum)} (écart : {discrepancyReport.realEstateDiscrepancy > 0 ? '+' : ''}{formatCurrency(discrepancyReport.realEstateDiscrepancy)}).</>
               )}
               {' '}Les données historiques réelles sont scrupuleusement conservées.

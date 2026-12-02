@@ -5,9 +5,12 @@ import {
   checkLastHistoricalDiscrepancy,
   getEffectiveLoanEndMonth,
   isLoanEligibleForMonth,
+  shiftMonth,
+  reconstructLoanCapitalAtMonth,
+  DISCREPANCY_TOLERANCE_EUR,
   type LoanCapitalRecordInput
 } from './loanCapitalHistoryService';
-import type { Loan } from '../db/database';
+import type { Loan, Transaction } from '../db/database';
 
 describe('loanCapitalHistoryService — Moteur générique multi-utilisateurs', () => {
 
@@ -390,5 +393,127 @@ describe('loanCapitalHistoryService — Moteur générique multi-utilisateurs', 
     expect(ticks).toContain('2021-01');
     expect(ticks).toContain('2022-01');
     expect(ticks).toContain('2022-06');
+  });
+
+  // ---------------------------------------------------------------------------
+  // v1.11.1 — Reconstitution des mois écoulés après le dernier relevé réel
+  // ---------------------------------------------------------------------------
+
+  const pay = (id: string, linkedId: string, date: string, amount: number, amortizedCapital?: number): Transaction => ({
+    id, date, type: 'loan_payment', amount, status: 'cleared', accountId: 'acc-1', linkedId, amortizedCapital
+  });
+
+  const baseLoan = (over: Partial<Loan>): Loan => ({
+    id: 'l', name: 'Prêt', lender: 'Banque', initialAmount: 10000, remainingCapital: 5000, monthlyPayment: 200,
+    startDate: '2020-01-01', endDate: '2040-12-31', durationMonths: 240, accountId: 'acc-1',
+    isArchived: false, loanType: 'consumer', ...over
+  });
+
+  it('12. shiftMonth décale correctement les mois, y compris en changeant d\'année', () => {
+    expect(shiftMonth('2026-11', -1)).toBe('2026-10');
+    expect(shiftMonth('2026-01', -1)).toBe('2025-12');
+    expect(shiftMonth('2026-12', 1)).toBe('2027-01');
+    expect(shiftMonth('2026-05', -17)).toBe('2024-12');
+  });
+
+  it('13. Mois sans relevé : capital reconstitué mois par mois (ni marche ni plateau)', () => {
+    const immo = baseLoan({ id: 'immo', loanType: 'mortgage', initialAmount: 121000, remainingCapital: 92109.85, monthlyPayment: 544.12 });
+    const txs = [
+      pay('t1', 'immo', '2026-10-05', 544.12, 358.49),
+      pay('t2', 'immo', '2026-11-05', 544.12, 359.07),
+      pay('t3', 'immo', '2026-12-05', 544.12, 359.66)
+    ];
+    const history: LoanCapitalRecordInput[] = [
+      { month: '2026-09', realEstateCapital: 93185.49, realEstateMonthlyPayment: 544.12, consumerCapital: null, consumerMonthlyPayment: null }
+    ];
+
+    const result = getLoanCapitalHistory([immo], txs, '2026-12', { historyRecords: history });
+    expect(result.map(r => r.month)).toEqual(['2026-09', '2026-10', '2026-11', '2026-12']);
+    expect(result[0].realEstateCapital).toBe(93185.49); // relevé réel intact
+    expect(result[1].realEstateCapital).toBe(92828.58);
+    expect(result[2].realEstateCapital).toBe(92469.51);
+    expect(result[3].realEstateCapital).toBe(92109.85);
+    // Décroissance stricte : plus aucun plateau
+    expect(result[1].realEstateCapital!).toBeGreaterThan(result[2].realEstateCapital!);
+    expect(result[2].realEstateCapital!).toBeGreaterThan(result[3].realEstateCapital!);
+  });
+
+  it('14. Prêt débloqué avant sa 1re échéance : compté au mois précédent, sans mensualité (pas de creux)', () => {
+    const ancien = baseLoan({ id: 'ancien', initialAmount: 10000, remainingCapital: 8000, monthlyPayment: 200 });
+    const nouveau = baseLoan({ id: 'nouveau', initialAmount: 5000, remainingCapital: 4924.55, monthlyPayment: 126.93, startDate: '2026-11-05', endDate: '2031-04-05', durationMonths: 54 });
+    const futur = baseLoan({ id: 'futur', initialAmount: 3000, remainingCapital: 3000, monthlyPayment: 60, startDate: '2027-02-05', endDate: '2029-02-05', durationMonths: 24 });
+    const txs = [
+      pay('a1', 'ancien', '2026-10-05', 200, 150),
+      pay('a2', 'ancien', '2026-11-05', 200, 150),
+      pay('a3', 'ancien', '2026-12-05', 200, 150),
+      pay('n1', 'nouveau', '2026-11-05', 126.93, 9.36),
+      pay('n2', 'nouveau', '2026-12-05', 126.93, 66.09)
+    ];
+    const history: LoanCapitalRecordInput[] = [
+      { month: '2026-08', realEstateCapital: null, consumerCapital: 8600, consumerMonthlyPayment: 200 }
+    ];
+
+    const result = getLoanCapitalHistory([ancien, nouveau, futur], txs, '2026-12', { historyRecords: history });
+    const byMonth = Object.fromEntries(result.map(r => [r.month, r]));
+
+    // Septembre : le nouveau prêt n'est pas encore débloqué (2 mois avant sa 1re échéance)
+    expect(byMonth['2026-09'].consumerCapital).toBe(8450);
+    // Octobre : débloqué (mois précédant la 1re échéance) → compté à 5 000 €, sans mensualité
+    expect(byMonth['2026-10'].consumerCapital).toBe(8300 + 5000);
+    expect(byMonth['2026-10'].consumerMonthlyPayment).toBe(200);
+    expect(byMonth['2026-11'].consumerCapital).toBe(Math.round((8150 + 4990.64) * 100) / 100);
+    expect(byMonth['2026-12'].consumerCapital).toBe(Math.round((8000 + 4924.55) * 100) / 100);
+    expect(byMonth['2026-12'].consumerMonthlyPayment).toBe(Math.round((200 + 126.93) * 100) / 100);
+  });
+
+  it('15. Prêt soldé récemment (capital actuel à 0) : reste visible sur les mois écoulés où il avait du capital', () => {
+    const solde = baseLoan({ id: 'solde', initialAmount: 1000, remainingCapital: 0, monthlyPayment: 100, endDate: '2026-11-30' });
+    const txs = [
+      pay('s1', 'solde', '2026-10-05', 100, 98),
+      pay('s2', 'solde', '2026-11-05', 100, 99)
+    ];
+    const history: LoanCapitalRecordInput[] = [
+      { month: '2026-09', realEstateCapital: null, consumerCapital: 197, consumerMonthlyPayment: 100 }
+    ];
+
+    const result = getLoanCapitalHistory([solde], txs, '2026-12', { historyRecords: history });
+    const byMonth = Object.fromEntries(result.map(r => [r.month, r]));
+    expect(byMonth['2026-10'].consumerCapital).toBe(99);
+    // Novembre : capital à 0 après la dernière échéance → plus de prêt conso actif
+    expect(byMonth['2026-11'].consumerCapital).toBeNull();
+    expect(byMonth['2026-12'].consumerCapital).toBeNull();
+  });
+
+  it('16. Échéance pointée sans capital amorti : comptée pour 0 (cohérent avec le capital tenu côté serveur)', () => {
+    const loan = baseLoan({ id: 'x', remainingCapital: 3872 });
+    const txs = [pay('x1', 'x', '2026-11-05', 91.67)]; // amortizedCapital absent
+    expect(reconstructLoanCapitalAtMonth(loan, txs, '2026-10', '2026-12')).toBe(3872);
+  });
+
+  it('17. Bandeau d\'écart : comparaison au capital reconstitué à la date du relevé, pas au capital du jour', () => {
+    const immo = baseLoan({ id: 'immo', loanType: 'mortgage', initialAmount: 121000, remainingCapital: 92109.85 });
+    const txs = [
+      pay('t1', 'immo', '2026-10-05', 544.12, 358.49),
+      pay('t2', 'immo', '2026-11-05', 544.12, 359.07),
+      pay('t3', 'immo', '2026-12-05', 544.12, 359.66)
+    ];
+    const history: LoanCapitalRecordInput[] = [
+      { month: '2026-09', realEstateCapital: 93185.49, consumerCapital: null }
+    ];
+
+    // Ancien comportement (sans transactions) : l'amortissement d'oct.→déc. apparaît à tort comme un écart
+    const legacy = checkLastHistoricalDiscrepancy(history, [immo]);
+    expect(legacy?.hasDiscrepancy).toBe(true);
+
+    // Nouveau comportement : 93 187,07 € reconstitués vs 93 185,49 € réels → 1,58 €, sous la tolérance
+    const report = checkLastHistoricalDiscrepancy(history, [immo], txs, '2026-12');
+    expect(report?.realEstateLoansSum).toBe(93187.07);
+    expect(report?.realEstateDiscrepancy).toBe(1.58);
+    expect(Math.abs(report!.realEstateDiscrepancy!)).toBeLessThan(DISCREPANCY_TOLERANCE_EUR);
+    expect(report?.hasDiscrepancy).toBe(false);
+
+    // Un vrai écart reste signalé
+    const bigGap = checkLastHistoricalDiscrepancy([{ month: '2026-09', realEstateCapital: 90000 }], [immo], txs, '2026-12');
+    expect(bigGap?.hasDiscrepancy).toBe(true);
   });
 });

@@ -1,8 +1,8 @@
 # Base de Connaissance Vivante — Personal Budget Pro (`PROJECT_KNOWLEDGE.md`)
 
 > **Document de référence absolu du projet**  
-> **Dernière mise à jour :** 2026-11-28 (Version 1.11.0 — Installation universelle PWA multi-plateforme)  
-> **Statut QA :** 75 suites de tests Vitest, 711 tests au vert (100 % passants).
+> **Dernière mise à jour :** 2026-12-02 (Version 1.11.1 — Correctifs des graphiques Crédits et Épargne du Dashboard)  
+> **Statut QA :** 76 suites de tests Vitest, 725 tests (705 au vert). Au 2026-12-02, 20 tests échouent indépendamment de la v1.11.1 (récurrences, Excel, HCSF du Dashboard et de LoanReleaseTimeline, ContractIntegrityBanner) : ils dépendent de mois codés en dur (nov. 2026) devenus passés et doivent être rendus indépendants de la date du jour.
 
 ---
 
@@ -152,6 +152,15 @@ La base SQLite contient 13 tables relationnelles initialisées et migrées dans 
       - Cumul progressif du cash-flow restitué au foyer (`+XX,XX €/mois`) affiché en continu avec mise en valeur de l'effet « boule de neige ».
       - Projection en temps réel du taux d'endettement résiduel après chaque extinction de dette, jusqu'au « Grand Chelem » final (0,0 % d'endettement, 100 % des mensualités restituées).
       - Respect strict de l'échelle d'alerte HCSF harmonisée (`Sain < 30 %`, `Modéré 30-33 %`, `Limite HCSF 33-35 %`, `Élevé 35-45 %`, `Critique ≥ 45 %`).
+  - **Graphique « Historique des capitaux restants dus » du Dashboard ([`loanCapitalHistoryService.ts`](file:///c:/Users/Yann/.gemini/antigravity-ide/scratch/personal-budget-pro/src/services/loanCapitalHistoryService.ts)) :**
+    * Relevés réels de `loan_capital_history` restitués à l'identique jusqu'au mois courant inclus. Aucune projection future.
+    * Mois écoulés entre le dernier relevé et le mois courant : capital **reconstitué à rebours** par `reconstructLoanCapitalAtMonth` (capital du jour `remainingCapital` + `amortizedCapital` des échéances pointées postérieures au mois cible ; échéance pointée sans `amortizedCapital` = 0, comme côté serveur ; plafonné à `initialAmount`).
+    * Sur ces mois, un prêt est compté dès le mois précédant sa 1re échéance (`startDate` − 1 mois = déblocage), sans mensualité ; un prêt est retenu tant que son capital reconstitué est > 0 (même s'il est soldé aujourd'hui).
+    * Bandeau « Information de raccordement » (`checkLastHistoricalDiscrepancy(history, loans, transactions, currentMonth)`) : compare le dernier relevé au capital des fiches reconstitué **à la date du relevé**, tolérance `DISCREPANCY_TOLERANCE_EUR` = 5 €.
+  - **Graphique « Historique de l'épargne » du Dashboard ([`savingsHistoryService.ts`](file:///c:/Users/Yann/.gemini/antigravity-ide/scratch/personal-budget-pro/src/services/savingsHistoryService.ts)) :**
+    * `getSavingsHistory(accounts, transactions, currentMonth, 12)` : fenêtre glissante de 12 mois max, démarrant au plus ancien mois de `referenceDate` des comptes d'épargne (aucun solde inventé avant la saisie des comptes). Chaque compte n'est compté qu'à partir de son propre mois de référence.
+    * Solde mensuel = `calculateRealBalance` (opérations pointées jusqu'à la fin du mois), identique à l'onglet Épargne pour le mois courant.
+    * Comptes clôturés conservés dans l'historique (la clôture exige un solde nul) et comptés pour 0 après `closedDate`. Graphique vide si aucun compte d'épargne ouvert.
 
 ---
 
@@ -232,11 +241,14 @@ Placé à la racine du dépôt, ce script Bash interactif s'exécute avec les pr
 > 15. **Interdiction de réassignation aveugle :** Ne jamais coder de réassignation automatique d'une transaction sans compte valide vers un compte par défaut (`ANOM-04`, `ANOM-05`). Un choix explicite de compte cible par l'utilisateur est strictement requis pour préserver l'intégrité comptable.
 > 12. **Suppression atomique en 1 clic sur résiliation (Choix 2) :** Lorsqu'un contrat est résilié à partir du mois sélectionné $M$, l'occurrence du mois $M$ doit disparaître immédiatement de l'écran en un seul clic (via soft-delete `deleted_at = now, templateId = NULL` si déjà `cleared`/`pending`). Cela évite le bug du double-clic et garantit qu'une seule action Undo est générée par suppression.
 > 16. **Sérialisation JSON `null` vs `undefined` sur les récurrences et détachements :** `JSON.stringify` omet toute propriété valant `undefined`. Pour effacer en SQLite `disabledFromMonth` lors d'une réactivation durable (`saveRecurrenceTemplate`) ou `templateId` / `recurrenceDay` lors du passage en ponctuel (`saveTransaction`), le frontend doit impérativement envoyer `null` explicite (et le backend distinguer `null` de `undefined`), complété par `await serverData.refreshAll()` et `npm run build` (puisque `node server/index.ts` sert `dist/`).
+> 17. **Capital du jour ≠ capital d'un mois passé :** Ne jamais utiliser `loan.remainingCapital` tel quel pour un mois antérieur au mois courant (graphique, comparaison au dernier relevé) : il est déjà diminué de toutes les échéances pointées depuis. Passer par `reconstructLoanCapitalAtMonth`.
+> 18. **Pas de solde d'épargne avant `referenceDate` :** Le solde initial d'un compte est celui de sa date de référence. Ne jamais l'appliquer aux mois antérieurs dans un historique (courbe plate inventée). Passer par `getSavingsHistory`.
 
 ---
 
 ## 7. Historique Récent des Versions Majeures
 
+- **v1.11.1 :** Correctif du graphique « Historique des capitaux restants dus » du Dashboard (`src/services/loanCapitalHistoryService.ts`, `src/pages/Dashboard.tsx`) : mois écoulés après le dernier relevé réel reconstitués mois par mois depuis les échéances pointées (fin de la marche/plateau immobilier et du faux creux conso), prise en compte d'un prêt dès son déblocage (mois précédant la 1re échéance), et bandeau d'écart comparant le relevé au capital reconstitué à sa date (tolérance 5 €). Correctif du graphique « Historique de l'épargne » (`src/services/savingsHistoryService.ts`) : démarrage au mois de référence des comptes (fin de la ligne plate inventée) et conservation de l'historique des comptes clôturés. 14 nouveaux tests.
 - **v1.11.0 :** Intégration universelle d'installation PWA multi-plateforme (`src/hooks/usePwaInstall.ts`, `src/components/PwaInstallButton.tsx`, `src/App.tsx`, `src/pages/Settings.tsx`, `server/app.ts`, `index.html`, `public/sw.js`, `src/main.tsx`) :
   - *Détection & Hook centralisé (`usePwaInstall`) :* Capture partagée de `beforeinstallprompt` (`preventDefault()`), écoute `appinstalled` et `matchMedia('(display-mode: standalone)')` / `navigator.standalone`, détection plateforme (`ios`, `android`, `desktop-chromium`, `desktop-safari`, `firefox`, `other`) et `isSecureContext`.
   - *Interface & Sanctuaires intacts (`PwaInstallButton`, `App.tsx`, `Settings.tsx`) :* Auto-masquage strict en mode `standalone` ; bouton discret dans `.sidebar-bottom` (au-dessus de *Déconnexion*) et carte relais dans `Paramètres > Apparence & Confidentialité` sans modifier `.desktop-top-bar`, `.mobile-header` ni `.mobile-bottom-nav`. Installation native en 1 clic si supportée, sinon modale façon App Store (`/icon-192.png?v=2`) avec guide visuel adapté à chaque OS/navigateur et note HTTPS pour le HTTP LAN.

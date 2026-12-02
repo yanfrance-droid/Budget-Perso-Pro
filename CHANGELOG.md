@@ -6,6 +6,24 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ---
 
+## [1.11.1] - 2026-12-02
+
+### Fixed
+- **Graphique « Historique des capitaux restants dus » du Tableau de bord (`src/services/loanCapitalHistoryService.ts`, `src/pages/Dashboard.tsx`) :**
+  - **Mois écoulés après le dernier relevé réel :** le capital n'est plus recopié tel quel depuis le capital restant dû du jour (ce qui produisait une marche puis un plateau sur l'immobilier, et un faux creux sur les crédits conso). Il est désormais reconstitué mois par mois à rebours depuis `remainingCapital` en réintégrant le `amortizedCapital` des échéances pointées (`reconstructLoanCapitalAtMonth`). Une échéance pointée sans capital amorti compte pour 0, en cohérence avec le capital tenu côté serveur.
+  - **Prêt débloqué avant sa 1re échéance :** sur ces mois reconstitués, un prêt est compté dès le mois précédant sa première échéance (déblocage), à son capital et sans mensualité, supprimant le creux artificiel avant son démarrage.
+  - **Prêt soldé récemment :** reste visible sur les mois écoulés où il avait encore du capital (l'éligibilité s'appuie sur le capital reconstitué, et non plus sur le capital du jour).
+  - **Bandeau « Information de raccordement » :** `checkLastHistoricalDiscrepancy` compare le dernier relevé réel au capital des fiches reconstitué à la date de ce relevé (et non plus au capital du jour), avec une tolérance de 5 € (`DISCREPANCY_TOLERANCE_EUR`). L'amortissement normal survenu depuis le relevé n'est plus signalé comme un écart.
+  - Aucune donnée n'est modifiée (calcul 100 % côté affichage) et aucune saisie n'est requise dans Paramètres.
+  - **Validation QA :** 6 nouveaux tests dans `src/services/loanCapitalHistoryService.test.ts` (17/17 au vert).
+- **Graphique « Historique de l'épargne » du Tableau de bord (`src/services/savingsHistoryService.ts`, `src/pages/Dashboard.tsx`) :**
+  - **Plus de solde inventé avant la saisie des comptes :** la courbe démarre au mois de la date de référence (`referenceDate`) des comptes d'épargne, au lieu d'appliquer leur solde initial à tous les mois des 12 derniers mois (ligne plate artificielle). Elle s'allonge ensuite mois après mois, dans la limite de 12 mois glissants ; chaque compte n'est compté qu'à partir de son propre mois de référence.
+  - **Comptes clôturés :** ils restent dans l'historique des mois où ils étaient ouverts (au lieu d'être retirés de tous les mois passés) et comptent pour 0 après leur date de clôture.
+  - Calcul extrait dans la fonction pure `getSavingsHistory` ; le solde du mois courant reste identique à celui de l'onglet Épargne (`calculateRealBalance`).
+  - **Validation QA :** 8 tests dans `src/services/savingsHistoryService.test.ts` (8/8 au vert).
+
+---
+
 ## [1.11.0] - 2026-11-28
 
 ### Added & Changed

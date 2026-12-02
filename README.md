@@ -1,7 +1,7 @@
-# Personal Budget Pro (v1.11.0)
+# Personal Budget Pro (v1.11.1)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-v1.11.0-1d4ed8.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.11.1-1d4ed8.svg)](CHANGELOG.md)
 [![Runtime](https://img.shields.io/badge/Node.js-v24_Alpine-green.svg)](https://nodejs.org/)
 [![Database](https://img.shields.io/badge/SQLite-node:sqlite_WAL-blueviolet.svg)](https://sqlite.org/)
 [![Tests](https://img.shields.io/badge/Tests-711%20passing-brightgreen.svg)](package.json)
