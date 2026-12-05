@@ -6,6 +6,17 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ---
 
+## [1.11.2] - 2026-12-05
+
+### Fixed
+- **Alerte « Remboursements santé en souffrance (> 35 jours) » du Tableau de bord (`src/engine/insightsEngine.ts`, `auditStalledHealth`) :**
+  - L'alerte ne se déclenche plus que pour un soin débité depuis plus de 35 jours ayant un remboursement lié encore attendu (statut « Prévu » ou « En attente », montant > 0). Le montant affiché est la somme de ces remboursements attendus.
+  - Un soin sans demande de remboursement, avec un remboursement saisi à 0 € ou au reste à charge définitif (franchise, dépassement d'honoraires…) n'est plus signalé à tort comme « non remboursé ».
+  - Aucune donnée n'est modifiée (calcul 100 % côté affichage) et aucune saisie n'est requise.
+  - **Validation QA :** tests de la sentinelle réécrits dans `src/engine/insightsEngine.test.ts` (6 cas, 48/48 au vert).
+
+---
+
 ## [1.11.1] - 2026-12-02
 
 ### Fixed
