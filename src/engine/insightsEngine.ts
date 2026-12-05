@@ -450,8 +450,12 @@ export function auditEmergencyFund(
 
 /**
  * 5. SENTINELLE SOINS ET REMBOURSEMENTS DE SANTÉ (Créances en souffrance)
- * Détecte les soins médicaux débités non intégralement remboursés après un délai
- * anormalement long (par défaut > 35 jours).
+ * Détecte les soins médicaux débités dont un remboursement est ENCORE ATTENDU
+ * (statut « Prévu » ou « En attente », montant > 0) après un délai anormalement
+ * long (par défaut > 35 jours).
+ * Un soin sans remboursement attendu (aucune demande, remboursement à 0 €, ou
+ * reste à charge définitif après encaissement) n'est jamais signalé : le reste à
+ * charge n'est pas une créance.
  */
 export function auditStalledHealth(
   healthExpenses: Transaction[],
@@ -477,10 +481,13 @@ export function auditStalledHealth(
     const diffDays = Math.floor((currentTs - expDateTs) / (1000 * 60 * 60 * 24));
     if (diffDays <= daysThreshold) continue;
 
-    const matchingClearedReimbs = allReimbs.filter(r => r.linkedId === exp.id && r.status === 'cleared');
-    const totalReimbursed = matchingClearedReimbs.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
-    const expAmount = Number(exp.amount) || 0;
-    const remaining = roundCurrency(Math.max(0, expAmount - totalReimbursed));
+    // Seuls les remboursements attendus mais non encore reçus constituent une créance
+    const pendingReimbs = allReimbs.filter(
+      r => r.linkedId === exp.id && (r.status === 'planned' || r.status === 'pending')
+    );
+    const remaining = roundCurrency(
+      pendingReimbs.reduce((sum, r) => sum + Math.max(0, Number(r.amount) || 0), 0)
+    );
 
     if (remaining > 0.5) {
       stalledCount++;
@@ -497,7 +504,7 @@ export function auditStalledHealth(
       category: 'stalled_health',
       severity: 'warning',
       title: `Remboursements santé en souffrance (> ${daysThreshold} jours)`,
-      message: `${stalledCount} soin(s) de santé débité(s) reste(nt) non remboursé(s) depuis plus de ${daysThreshold} jours (dont le plus ancien depuis ${oldestDays} jours), pour un total restant dû de ${formatCurrencyFr(stalledTotal)}. Pensez à relancer votre organisme de mutuelle ou à vérifier votre compte Ameli.`,
+      message: `${stalledCount} soin(s) de santé débité(s) attend(ent) toujours un remboursement prévu depuis plus de ${daysThreshold} jours (dont le plus ancien depuis ${oldestDays} jours), pour un total attendu de ${formatCurrencyFr(stalledTotal)}. Pensez à relancer votre organisme de mutuelle ou à vérifier votre compte Ameli.`,
       actionLabel: 'Accéder au module Santé',
       actionTarget: '/sante',
       metadata: { stalledCount, stalledTotal, oldestDays, daysThreshold }

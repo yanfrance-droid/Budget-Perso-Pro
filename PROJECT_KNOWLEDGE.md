@@ -1,8 +1,8 @@
 # Base de Connaissance Vivante — Personal Budget Pro (`PROJECT_KNOWLEDGE.md`)
 
 > **Document de référence absolu du projet**  
-> **Dernière mise à jour :** 2026-12-02 (Version 1.11.1 — Correctifs des graphiques Crédits et Épargne du Dashboard)  
-> **Statut QA :** 76 suites de tests Vitest, 725 tests (705 au vert). Au 2026-12-02, 20 tests échouent indépendamment de la v1.11.1 (récurrences, Excel, HCSF du Dashboard et de LoanReleaseTimeline, ContractIntegrityBanner) : ils dépendent de mois codés en dur (nov. 2026) devenus passés et doivent être rendus indépendants de la date du jour.
+> **Dernière mise à jour :** 2026-12-05 (Version 1.11.2 — Alerte « Remboursements santé en souffrance » limitée aux remboursements attendus)  
+> **Statut QA :** 76 suites de tests Vitest, 725 tests (705 au vert). Au 2026-12-05, 20 tests échouent indépendamment des v1.11.1 et v1.11.2 (récurrences, Excel, HCSF du Dashboard et de LoanReleaseTimeline, ContractIntegrityBanner) : ils dépendent de mois codés en dur (nov. 2026) devenus passés et doivent être rendus indépendants de la date du jour.
 
 ---
 
@@ -243,11 +243,13 @@ Placé à la racine du dépôt, ce script Bash interactif s'exécute avec les pr
 > 16. **Sérialisation JSON `null` vs `undefined` sur les récurrences et détachements :** `JSON.stringify` omet toute propriété valant `undefined`. Pour effacer en SQLite `disabledFromMonth` lors d'une réactivation durable (`saveRecurrenceTemplate`) ou `templateId` / `recurrenceDay` lors du passage en ponctuel (`saveTransaction`), le frontend doit impérativement envoyer `null` explicite (et le backend distinguer `null` de `undefined`), complété par `await serverData.refreshAll()` et `npm run build` (puisque `node server/index.ts` sert `dist/`).
 > 17. **Capital du jour ≠ capital d'un mois passé :** Ne jamais utiliser `loan.remainingCapital` tel quel pour un mois antérieur au mois courant (graphique, comparaison au dernier relevé) : il est déjà diminué de toutes les échéances pointées depuis. Passer par `reconstructLoanCapitalAtMonth`.
 > 18. **Pas de solde d'épargne avant `referenceDate` :** Le solde initial d'un compte est celui de sa date de référence. Ne jamais l'appliquer aux mois antérieurs dans un historique (courbe plate inventée). Passer par `getSavingsHistory`.
+> 19. **Reste à charge santé ≠ créance :** L'alerte « Remboursements santé en souffrance » (`auditStalledHealth`) ne doit compter que les remboursements liés (`linkedId`) encore attendus (statut `planned` ou `pending`, montant > 0). Ne jamais la recalculer comme « montant du soin − remboursements reçus » : un soin sans demande de remboursement, avec un remboursement saisi à 0 € ou avec un reste à charge définitif serait signalé à tort indéfiniment.
 
 ---
 
 ## 7. Historique Récent des Versions Majeures
 
+- **v1.11.2 :** Correctif de l'alerte « Remboursements santé en souffrance (> 35 jours) » du Dashboard (`src/engine/insightsEngine.ts`, `auditStalledHealth`) : elle ne se déclenche plus que pour un soin débité depuis plus de 35 jours ayant un remboursement lié encore attendu (« Prévu » ou « En attente ») ; le montant affiché est la somme de ces remboursements attendus. Les soins sans demande de remboursement, avec remboursement à 0 € ou au reste à charge définitif ne sont plus signalés. Tests de la sentinelle réécrits (6 cas).
 - **v1.11.1 :** Correctif du graphique « Historique des capitaux restants dus » du Dashboard (`src/services/loanCapitalHistoryService.ts`, `src/pages/Dashboard.tsx`) : mois écoulés après le dernier relevé réel reconstitués mois par mois depuis les échéances pointées (fin de la marche/plateau immobilier et du faux creux conso), prise en compte d'un prêt dès son déblocage (mois précédant la 1re échéance), et bandeau d'écart comparant le relevé au capital reconstitué à sa date (tolérance 5 €). Correctif du graphique « Historique de l'épargne » (`src/services/savingsHistoryService.ts`) : démarrage au mois de référence des comptes (fin de la ligne plate inventée) et conservation de l'historique des comptes clôturés. 14 nouveaux tests.
 - **v1.11.0 :** Intégration universelle d'installation PWA multi-plateforme (`src/hooks/usePwaInstall.ts`, `src/components/PwaInstallButton.tsx`, `src/App.tsx`, `src/pages/Settings.tsx`, `server/app.ts`, `index.html`, `public/sw.js`, `src/main.tsx`) :
   - *Détection & Hook centralisé (`usePwaInstall`) :* Capture partagée de `beforeinstallprompt` (`preventDefault()`), écoute `appinstalled` et `matchMedia('(display-mode: standalone)')` / `navigator.standalone`, détection plateforme (`ios`, `android`, `desktop-chromium`, `desktop-safari`, `firefox`, `other`) et `isSecureContext`.

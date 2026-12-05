@@ -341,21 +341,21 @@ describe('insightsEngine - Conseiller Financier & Anticipation', () => {
     });
   });
 
-  describe('5. auditStalledHealth (Détection des soins non remboursés > 35 jours)', () => {
-    it('détecte un soin de santé débité il y a 45 jours non remboursé', () => {
-      const currentDate = '2026-11-15';
-      const healthExpenses: Transaction[] = [
-        {
-          id: 'exp-1',
-          date: '2026-10-01', // 45 jours avant
-          amount: 85,
-          type: 'health_expense',
-          status: 'cleared',
-          accountId: 'acc-1'
-        }
-      ];
+  describe('5. auditStalledHealth (Détection des remboursements santé attendus non reçus > 35 jours)', () => {
+    const exp = (id: string, date: string, amount: number): Transaction => ({
+      id, date, amount, type: 'health_expense', status: 'cleared', accountId: 'acc-1'
+    });
+    const reimb = (id: string, linkedId: string, amount: number, status: Transaction['status']): Transaction => ({
+      id, linkedId, date: '2026-10-05', amount, type: 'health_reimbursement', status, accountId: 'acc-1'
+    });
 
-      const insight = auditStalledHealth(healthExpenses, currentDate, 35);
+    it('détecte un soin débité il y a 45 jours avec un remboursement prévu non encore reçu', () => {
+      const insight = auditStalledHealth(
+        [exp('exp-1', '2026-10-01', 85)],
+        '2026-11-15',
+        35,
+        [reimb('r-1', 'exp-1', 85, 'planned')]
+      );
 
       expect(insight).not.toBeNull();
       expect(insight?.severity).toBe('warning');
@@ -367,73 +367,50 @@ describe('insightsEngine - Conseiller Financier & Anticipation', () => {
       expect(insight?.message).toContain('45 jours');
     });
 
-    it('tient compte des remboursements partiels déjà encaissés', () => {
-      const currentDate = '2026-11-15';
-      const healthExpenses: Transaction[] = [
-        {
-          id: 'exp-dentiste',
-          date: '2026-09-20', // 56 jours avant
-          amount: 200,
-          type: 'health_expense',
-          status: 'cleared',
-          accountId: 'acc-1'
-        }
-      ];
-
-      const reimbursements: Transaction[] = [
-        {
-          id: 'reimb-cpam',
-          linkedId: 'exp-dentiste',
-          date: '2026-10-05',
-          amount: 140, // Reste 60 € en attente mutuelle
-          type: 'health_reimbursement',
-          status: 'cleared',
-          accountId: 'acc-1'
-        }
-      ];
-
-      const insight = auditStalledHealth(healthExpenses, currentDate, 35, reimbursements);
+    it('ne compte que la part attendue (mutuelle) quand la CPAM est déjà encaissée', () => {
+      const insight = auditStalledHealth(
+        [exp('exp-dentiste', '2026-09-20', 200)],
+        '2026-11-15',
+        35,
+        [reimb('r-cpam', 'exp-dentiste', 140, 'cleared'), reimb('r-mut', 'exp-dentiste', 40, 'pending')]
+      );
 
       expect(insight).not.toBeNull();
-      expect(insight?.metadata?.stalledCount).toBe(1);
-      expect(insight?.metadata?.stalledTotal).toBe(60);
-      expect(insight?.message).toContain('60,00 €');
+      expect(insight?.metadata?.stalledTotal).toBe(40);
+      expect(insight?.message).toContain('40,00 €');
     });
 
-    it('ignore les soins récents (< 35 jours) ou intégralement remboursés', () => {
-      const currentDate = '2026-11-15';
-      const healthExpenses: Transaction[] = [
-        {
-          id: 'exp-recent',
-          date: '2026-11-02', // 13 jours avant
-          amount: 50,
-          type: 'health_expense',
-          status: 'cleared',
-          accountId: 'acc-1'
-        },
-        {
-          id: 'exp-paid',
-          date: '2026-09-01', // Ancien mais totalement remboursé
-          amount: 100,
-          type: 'health_expense',
-          status: 'cleared',
-          accountId: 'acc-1'
-        }
-      ];
+    it('ignore un soin sans aucune demande de remboursement', () => {
+      expect(auditStalledHealth([exp('exp-pharma', '2026-09-01', 13.27)], '2026-11-15', 35, [])).toBeNull();
+    });
 
-      const reimbursements: Transaction[] = [
-        {
-          id: 'reimb-full',
-          linkedId: 'exp-paid',
-          date: '2026-09-15',
-          amount: 100,
-          type: 'health_reimbursement',
-          status: 'cleared',
-          accountId: 'acc-1'
-        }
-      ];
+    it('ignore un soin dont les remboursements saisis sont à 0 € (non remboursable)', () => {
+      const insight = auditStalledHealth(
+        [exp('exp-pharma', '2026-10-29', 13.27)],
+        '2026-12-05',
+        35,
+        [reimb('r-a', 'exp-pharma', 0, 'cleared'), reimb('r-b', 'exp-pharma', 0, 'cleared')]
+      );
+      expect(insight).toBeNull();
+    });
 
-      const insight = auditStalledHealth(healthExpenses, currentDate, 35, reimbursements);
+    it('ignore le reste à charge définitif une fois les remboursements encaissés', () => {
+      const insight = auditStalledHealth(
+        [exp('exp-hopital', '2026-09-09', 259)],
+        '2026-11-15',
+        35,
+        [reimb('r-ss', 'exp-hopital', 176.44, 'cleared')]
+      );
+      expect(insight).toBeNull();
+    });
+
+    it('ignore les soins récents (< 35 jours) et les remboursements désactivés', () => {
+      const insight = auditStalledHealth(
+        [exp('exp-recent', '2026-11-02', 50), exp('exp-old', '2026-09-01', 100)],
+        '2026-11-15',
+        35,
+        [reimb('r-recent', 'exp-recent', 50, 'planned'), reimb('r-off', 'exp-old', 100, 'disabled')]
+      );
       expect(insight).toBeNull();
     });
   });
