@@ -202,4 +202,36 @@ describe('PlannedExpenses Page Component', () => {
     expect(screen.getByText('Aucun projet enregistré')).toBeDefined();
     expect(screen.getByText(/0,00\s?€/)).toBeDefined();
   });
+
+  it('ne vide pas la liste lors d\u2019une synchronisation d\u2019arrière-plan (pas d\u2019effet de rechargement)', async () => {
+    const items = [
+      { id: 'item-1', label: 'Machine à laver', estimatedAmount: 600, urgency: 'urgent', createdAt: '2026-10-01' }
+    ];
+    vi.mocked(apiClient.plannedExpenses.getAll).mockResolvedValueOnce(items as any);
+
+    const { rerender } = render(<PlannedExpenses />);
+    expect(await screen.findByText('Machine à laver')).toBeDefined();
+
+    // Synchronisation d'arrière-plan (toutes les 10 s) avec des données identiques :
+    // la requête reste en cours pendant qu'on vérifie l'écran
+    let resolveSync: (v: any) => void = () => {};
+    vi.mocked(apiClient.plannedExpenses.getAll).mockReturnValueOnce(new Promise(r => { resolveSync = r; }) as any);
+    mockLastSyncTime = new Date(Date.now() + 1000);
+    rerender(<PlannedExpenses />);
+
+    await waitFor(() => expect(apiClient.plannedExpenses.getAll).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText('Chargement de vos projets...')).toBeNull();
+    expect(screen.getByText('Machine à laver')).toBeDefined();
+    resolveSync(items);
+    await waitFor(() => expect(screen.getByText('Machine à laver')).toBeDefined());
+
+    // Erreur réseau passagère pendant une synchronisation : la liste reste affichée
+    vi.mocked(apiClient.plannedExpenses.getAll).mockRejectedValueOnce(new Error('Réseau indisponible'));
+    mockLastSyncTime = new Date(Date.now() + 2000);
+    rerender(<PlannedExpenses />);
+
+    await waitFor(() => expect(apiClient.plannedExpenses.getAll).toHaveBeenCalledTimes(3));
+    expect(screen.queryByText('Réseau indisponible')).toBeNull();
+    expect(screen.getByText('Machine à laver')).toBeDefined();
+  });
 });

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Card, Button, Modal, AmountInput } from '../components/ui/Components';
 import { Plus, Edit2, Trash2, CheckCircle, Clock, AlertTriangle, Calendar, FileText, Tag, Filter } from 'lucide-react';
 import { apiClient } from '../services/apiClient';
@@ -61,16 +61,28 @@ export default function PlannedExpenses() {
     notes: ''
   });
 
+  // Indique si la liste a déjà été chargée une première fois avec succès
+  const hasLoadedOnce = useRef(false);
+
+  // Premier chargement : affiche « Chargement… ». Les rechargements suivants
+  // (synchronisation d'arrière-plan toutes les 10 s et au retour sur l'appli)
+  // sont silencieux : la liste reste affichée, elle n'est remplacée que si son
+  // contenu a réellement changé, et une erreur réseau passagère ne l'efface pas.
+  // Évite l'effet de « rechargement de page » (liste vidée, défilement remis en haut).
   const loadData = async () => {
+    const isSilentRefresh = hasLoadedOnce.current;
     try {
-      setIsLoading(true);
+      if (!isSilentRefresh) setIsLoading(true);
+      const data = (await apiClient.plannedExpenses.getAll()) || [];
+      setItems(prev => (JSON.stringify(prev) === JSON.stringify(data) ? prev : data));
       setError(null);
-      const data = await apiClient.plannedExpenses.getAll();
-      setItems(data || []);
+      hasLoadedOnce.current = true;
     } catch (err: any) {
-      setError(err.message || 'Impossible de charger vos projets.');
+      if (!isSilentRefresh) {
+        setError(err.message || 'Impossible de charger vos projets.');
+      }
     } finally {
-      setIsLoading(false);
+      if (!isSilentRefresh) setIsLoading(false);
     }
   };
 

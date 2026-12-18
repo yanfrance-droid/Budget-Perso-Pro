@@ -6,6 +6,17 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ---
 
+## [1.11.3] - 2026-12-18
+
+### Fixed
+- **Page « Mes projets » : effet de rechargement permanent, surtout sur mobile (`src/pages/PlannedExpenses.tsx`) :**
+  - La synchronisation automatique d'arrière-plan (toutes les 10 s et au retour sur l'appli) vidait la liste pour afficher « Chargement de vos projets... » puis la réaffichait : la page clignotait et le défilement revenait en haut pendant la consultation ou la modification d'un projet.
+  - Le message de chargement n'apparaît plus qu'au premier affichage. Les synchronisations suivantes sont silencieuses : la liste n'est remplacée que si son contenu a réellement changé, et une erreur réseau passagère ne l'efface plus.
+  - Les modifications faites depuis un autre appareil continuent d'apparaître automatiquement. Aucune donnée ni aucune autre page n'est modifiée.
+  - **Validation QA :** nouveau test dans `src/pages/PlannedExpenses.test.tsx` (échoue sur l'ancien code, 10/10 au vert sur les pages Mes projets).
+
+---
+
 ## [1.11.2] - 2026-12-05
 
 ### Fixed

@@ -1,8 +1,8 @@
 # Base de Connaissance Vivante — Personal Budget Pro (`PROJECT_KNOWLEDGE.md`)
 
 > **Document de référence absolu du projet**  
-> **Dernière mise à jour :** 2026-12-05 (Version 1.11.2 — Alerte « Remboursements santé en souffrance » limitée aux remboursements attendus)  
-> **Statut QA :** 76 suites de tests Vitest, 725 tests (705 au vert). Au 2026-12-05, 20 tests échouent indépendamment des v1.11.1 et v1.11.2 (récurrences, Excel, HCSF du Dashboard et de LoanReleaseTimeline, ContractIntegrityBanner) : ils dépendent de mois codés en dur (nov. 2026) devenus passés et doivent être rendus indépendants de la date du jour.
+> **Dernière mise à jour :** 2026-12-18 (Version 1.11.3 — Page « Mes projets » : fin de l'effet de rechargement lors des synchronisations d'arrière-plan)  
+> **Statut QA :** 76 suites de tests Vitest, 729 tests (709 au vert). Au 2026-12-18, 20 tests échouent indépendamment des v1.11.1 à v1.11.3 (récurrences, Excel, HCSF du Dashboard et de LoanReleaseTimeline, ContractIntegrityBanner) : ils dépendent de mois codés en dur (nov. 2026) devenus passés et doivent être rendus indépendants de la date du jour.
 
 ---
 
@@ -244,11 +244,13 @@ Placé à la racine du dépôt, ce script Bash interactif s'exécute avec les pr
 > 17. **Capital du jour ≠ capital d'un mois passé :** Ne jamais utiliser `loan.remainingCapital` tel quel pour un mois antérieur au mois courant (graphique, comparaison au dernier relevé) : il est déjà diminué de toutes les échéances pointées depuis. Passer par `reconstructLoanCapitalAtMonth`.
 > 18. **Pas de solde d'épargne avant `referenceDate` :** Le solde initial d'un compte est celui de sa date de référence. Ne jamais l'appliquer aux mois antérieurs dans un historique (courbe plate inventée). Passer par `getSavingsHistory`.
 > 19. **Reste à charge santé ≠ créance :** L'alerte « Remboursements santé en souffrance » (`auditStalledHealth`) ne doit compter que les remboursements liés (`linkedId`) encore attendus (statut `planned` ou `pending`, montant > 0). Ne jamais la recalculer comme « montant du soin − remboursements reçus » : un soin sans demande de remboursement, avec un remboursement saisi à 0 € ou avec un reste à charge définitif serait signalé à tort indéfiniment.
+> 20. **Synchronisation d'arrière-plan ≠ chargement initial :** `ServerDataContext` appelle `refreshAll()` toutes les 10 s et au `focus`, ce qui change `lastSyncTime` à chaque fois (même sans changement de données). Une page qui recharge ses propres données sur `lastSyncTime` (ex : `PlannedExpenses.tsx`) ne doit jamais repasser en état « Chargement… » ni vider sa liste lors de ces rechargements : n'afficher le chargement qu'au premier affichage, ne remplacer l'état que si le contenu a changé (comparaison JSON), et ne pas effacer la liste sur une erreur passagère. Sinon : clignotement et défilement remis en haut (effet « rechargement de page », très visible sur mobile).
 
 ---
 
 ## 7. Historique Récent des Versions Majeures
 
+- **v1.11.3 :** Correctif de la page « Mes projets » (`src/pages/PlannedExpenses.tsx`) : la synchronisation automatique d'arrière-plan (10 s / retour sur l'appli) ne vide plus la liste pour afficher « Chargement de vos projets... » ; rechargements silencieux, liste remplacée seulement si son contenu change, erreur passagère sans effacement. Fin du clignotement et du retour en haut de page sur mobile. 1 nouveau test.
 - **v1.11.2 :** Correctif de l'alerte « Remboursements santé en souffrance (> 35 jours) » du Dashboard (`src/engine/insightsEngine.ts`, `auditStalledHealth`) : elle ne se déclenche plus que pour un soin débité depuis plus de 35 jours ayant un remboursement lié encore attendu (« Prévu » ou « En attente ») ; le montant affiché est la somme de ces remboursements attendus. Les soins sans demande de remboursement, avec remboursement à 0 € ou au reste à charge définitif ne sont plus signalés. Tests de la sentinelle réécrits (6 cas).
 - **v1.11.1 :** Correctif du graphique « Historique des capitaux restants dus » du Dashboard (`src/services/loanCapitalHistoryService.ts`, `src/pages/Dashboard.tsx`) : mois écoulés après le dernier relevé réel reconstitués mois par mois depuis les échéances pointées (fin de la marche/plateau immobilier et du faux creux conso), prise en compte d'un prêt dès son déblocage (mois précédant la 1re échéance), et bandeau d'écart comparant le relevé au capital reconstitué à sa date (tolérance 5 €). Correctif du graphique « Historique de l'épargne » (`src/services/savingsHistoryService.ts`) : démarrage au mois de référence des comptes (fin de la ligne plate inventée) et conservation de l'historique des comptes clôturés. 14 nouveaux tests.
 - **v1.11.0 :** Intégration universelle d'installation PWA multi-plateforme (`src/hooks/usePwaInstall.ts`, `src/components/PwaInstallButton.tsx`, `src/App.tsx`, `src/pages/Settings.tsx`, `server/app.ts`, `index.html`, `public/sw.js`, `src/main.tsx`) :
